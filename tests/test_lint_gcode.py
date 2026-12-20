@@ -89,34 +89,85 @@ def test_o28_accepts_decimal_form_above_nine_algorithms():
     assert lint_gcode(text) == []
 
 
+REAL_P3_META = {
+    "version": "3.2",
+    "setupId": "null",
+    "printerProfile": {"id": "0" * 32, "name": "Prusa Slicer - P2PP Output"},
+    "preheatTemperature": {"nozzle": [0], "bed": 0},
+    "paletteNozzle": 0,
+    "time": 1200,
+    "length": {"1": 500, "2": 500},
+    "totalLength": 1000,
+    "volume": {"1": 1200, "2": 1200},
+    "totalVolume": 2400,
+    "inputsUsed": 2,
+    "splices": 2,
+    "pings": 2,
+    "boundingBox": {"min": [0, 0, 0], "max": [100, 100, 10]},
+    "filaments": [
+        {"materialId": 1, "filamentId": 1, "type": "PLA", "name": "Red", "color": "#FF0000"},
+        {"materialId": 1, "filamentId": 2, "type": "PLA", "name": "Blue", "color": "#0000FF"},
+    ],
+}
+
+REAL_P3_PALETTE = {
+    "version": "3.0",
+    "drives": [1, 2, 0, 0],
+    "splices": [{"id": 1, "length": 300.0}, {"id": 2, "length": 1000.0}],
+    "pingCount": 2,
+    "algorithms": [{"ingoingId": 1, "outgoingId": 1, "heat": 2, "compression": 1, "cooling": 2}],
+}
+
+
 def test_p3_metafile_valid():
-    meta = json.dumps({"filaments": [{"filamentId": 1}],
-                       "pingCount": 2,
-                       "pings": [{"length": 1.0}, {"length": 2.0}]})
-    assert lint_p3_metafile(meta) == []
+    assert lint_p3_metafile(json.dumps(REAL_P3_META), json.dumps(REAL_P3_PALETTE)) == []
 
 
 def test_p3_metafile_bad_json():
     assert _codes(lint_p3_metafile("{not json")) == ["P2PP-LINT-100"]
 
 
+def test_p3_metafile_missing_keys_and_bad_pings_type():
+    bad = dict(REAL_P3_META, pings=[{"length": 1.0}])
+    del bad["totalLength"]
+    codes = _codes(lint_p3_metafile(json.dumps(bad)))
+    assert "P2PP-LINT-103" in codes
+    assert "P2PP-LINT-105" in codes
+
+
 def test_p3_metafile_ping_count_mismatch():
-    meta = json.dumps({"filaments": [{"filamentId": 1}],
-                       "pingCount": 5,
-                       "pings": [{"length": 1.0}]})
-    assert "P2PP-LINT-103" in _codes(lint_p3_metafile(meta))
+    bad_palette = dict(REAL_P3_PALETTE, pingCount=5)
+    assert "P2PP-LINT-103" in _codes(
+        lint_p3_metafile(json.dumps(REAL_P3_META), json.dumps(bad_palette)))
+
+
+def test_p3_metafile_splice_count_mismatch():
+    bad_palette = dict(REAL_P3_PALETTE, splices=[{"id": 1, "length": 300.0}])
+    assert "P2PP-LINT-115" in _codes(
+        lint_p3_metafile(json.dumps(REAL_P3_META), json.dumps(bad_palette)))
 
 
 def test_mcfx_zip_archive_is_clean():
-    meta = json.dumps({"filaments": [{"filamentId": 1}],
-                       "pingCount": 2,
-                       "pings": [{"length": 1.0}, {"length": 2.0}]})
     fd, path = tempfile.mkstemp(suffix=".mcfx")
     os.close(fd)
     try:
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr("meta.json", meta)
+            archive.writestr("meta.json", json.dumps(REAL_P3_META))
+            archive.writestr("palette.json", json.dumps(REAL_P3_PALETTE))
             archive.writestr("print.gcode", "G1 X0 Y0\n")
+        assert lint_file(path) == []
+    finally:
+        os.remove(path)
+
+
+def test_mafx_zip_archive_without_print_gcode_is_clean():
+    acc_palette = dict(REAL_P3_PALETTE, pings=[{"length": 350.0, "extrusion": 20}, {"length": 700.0, "extrusion": 20}])
+    fd, path = tempfile.mkstemp(suffix=".mafx")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("meta.json", json.dumps(REAL_P3_META))
+            archive.writestr("palette.json", json.dumps(acc_palette))
         assert lint_file(path) == []
     finally:
         os.remove(path)

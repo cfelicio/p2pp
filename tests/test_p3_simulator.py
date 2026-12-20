@@ -4,14 +4,46 @@
 Stdlib only, so it runs in CI without p2pp's requirements and without a slicer.
 """
 
+import json
 import os
 import struct
 import sys
+import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from p3_simulator import decode_float, simulate, simulate_metafile
+from p3_simulator import decode_float, main as sim_main, simulate, simulate_file, simulate_metafile
+
+REAL_P3_META = {
+    "version": "3.2",
+    "setupId": "null",
+    "printerProfile": {"id": "0" * 32, "name": "Prusa Slicer - P2PP Output"},
+    "preheatTemperature": {"nozzle": [0], "bed": 0},
+    "paletteNozzle": 0,
+    "time": 1200,
+    "length": {"1": 500, "2": 500},
+    "totalLength": 1000,
+    "volume": {"1": 1200, "2": 1200},
+    "totalVolume": 2400,
+    "inputsUsed": 2,
+    "splices": 2,
+    "pings": 2,
+    "boundingBox": {"min": [0, 0, 0], "max": [100, 100, 10]},
+    "filaments": [
+        {"materialId": 1, "filamentId": 1, "type": "PLA", "name": "Red", "color": "#FF0000"},
+        {"materialId": 1, "filamentId": 2, "type": "PLA", "name": "Blue", "color": "#0000FF"},
+    ],
+}
+
+REAL_P3_PALETTE = {
+    "version": "3.0",
+    "drives": [1, 2, 0, 0],
+    "splices": [{"id": 1, "length": 300.0}, {"id": 2, "length": 1000.0}],
+    "pingCount": 2,
+    "algorithms": [{"ingoingId": 1, "outgoingId": 1, "heat": 2, "compression": 1, "cooling": 2}],
+}
 
 
 def hexify_float(value):
@@ -99,14 +131,76 @@ class TestAcceptance(unittest.TestCase):
 
 
 class TestMetafile(unittest.TestCase):
+    def _make_zip(self, suffix, members):
+        fd, path = tempfile.mkstemp(suffix=suffix)
+        os.close(fd)
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, content in members.items():
+                archive.writestr(name, content)
+        self.addCleanup(lambda p=path: os.path.exists(p) and os.remove(p))
+        return path
+
     def test_valid_metafile_accepted(self):
-        self.assertEqual(simulate_metafile('{"filaments": [{"id": 1}]}'), [])
+        self.assertEqual(
+            simulate_metafile(json.dumps(REAL_P3_META), json.dumps(REAL_P3_PALETTE)),
+            [],
+        )
 
     def test_invalid_json_rejected(self):
         self.assertTrue(simulate_metafile("{not json"))
 
     def test_no_filaments_rejected(self):
-        self.assertTrue(simulate_metafile('{"filaments": []}'))
+        bad = dict(REAL_P3_META, filaments=[])
+        self.assertTrue(any("102" in r for r in simulate_metafile(json.dumps(bad))))
+
+    def test_missing_keys_and_mismatched_counts_rejected(self):
+        bad_meta = dict(REAL_P3_META)
+        del bad_meta["totalLength"]
+        bad_palette = dict(REAL_P3_PALETTE, pingCount=9, splices=[])
+        rejects = simulate_metafile(json.dumps(bad_meta), json.dumps(bad_palette))
+        self.assertTrue(any("103" in r for r in rejects))
+        self.assertTrue(any("114" in r for r in rejects))
+        self.assertTrue(any("116" in r for r in rejects))
+
+    def test_mcfx_zip_archive_accepted(self):
+        path = self._make_zip(".mcfx", {
+            "meta.json": json.dumps(REAL_P3_META),
+            "palette.json": json.dumps(REAL_P3_PALETTE),
+            "print.gcode": "G1 X0 Y0\n",
+        })
+        self.assertEqual(simulate_file(path), [])
+        self.assertEqual(sim_main([path]), 0)
+
+    def test_zip_with_gcode_extension_accepted(self):
+        path = self._make_zip(".gcode", {
+            "meta.json": json.dumps(REAL_P3_META),
+            "palette.json": json.dumps(REAL_P3_PALETTE),
+            "print.gcode": "G1 X0 Y0\n",
+        })
+        self.assertEqual(simulate_file(path), [])
+        self.assertEqual(sim_main([path]), 0)
+
+    def test_zip_missing_required_members_rejected(self):
+        path = self._make_zip(".mcfx", {"meta.json": json.dumps(REAL_P3_META)})
+        rejects = simulate_file(path)
+        self.assertTrue(any("110" in r for r in rejects))
+        self.assertTrue(any("120" in r for r in rejects))
+
+    def test_mafx_archive_without_print_gcode_accepted(self):
+        acc_palette = dict(REAL_P3_PALETTE, pings=[{"length": 350.0, "extrusion": 20}, {"length": 700.0, "extrusion": 20}])
+        path = self._make_zip(".mafx", {
+            "meta.json": json.dumps(REAL_P3_META),
+            "palette.json": json.dumps(acc_palette),
+        })
+        self.assertEqual(simulate_file(path), [])
+
+    def test_malformed_mcfx_rejected(self):
+        path = self._make_zip(".mcfx", {
+            "meta.json": "{bad",
+            "palette.json": json.dumps(REAL_P3_PALETTE),
+            "print.gcode": "G1 X0 Y0\n",
+        })
+        self.assertTrue(any("100" in r for r in simulate_file(path)))
 
 
 if __name__ == "__main__":

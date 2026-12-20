@@ -163,8 +163,12 @@ def lint_gcode(text):
     return findings
 
 
-def lint_p3_metafile(text):
-    """Lint a Palette 3 .mcfx metafile (JSON). Returns a list of finding strings."""
+def _is_nonneg_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def lint_p3_metafile(text, palette_text=None):
+    """Lint Palette 3 meta.json (and optional palette.json) matching omega.py output."""
     findings = []
     try:
         meta = json.loads(text)
@@ -174,38 +178,84 @@ def lint_p3_metafile(text):
     if not isinstance(meta, dict):
         return [_finding("101", "P3 metafile is not a JSON object")]
 
+    for key in ("version", "printerProfile", "totalLength", "inputsUsed", "splices", "pings", "filaments"):
+        if key not in meta:
+            findings.append(_finding("105", "P3 metafile missing required key {!r}".format(key)))
+
     filaments = meta.get("filaments")
-    if not filaments:
+    if not isinstance(filaments, list) or not filaments:
         findings.append(_finding("102", "P3 metafile declares no filaments"))
 
-    ping_count = meta.get("pingCount")
-    pings = meta.get("pings")
-    if ping_count is not None and isinstance(pings, list) and ping_count != len(pings):
-        findings.append(_finding("103", "P3 metafile pingCount is {} but {} pings listed"
-                                 .format(ping_count, len(pings))))
+    if "pings" in meta and not _is_nonneg_int(meta["pings"]):
+        findings.append(_finding("103", "P3 metafile pings must be a non-negative integer, got {!r}".format(meta["pings"])))
+    if "splices" in meta and not _is_nonneg_int(meta["splices"]):
+        findings.append(_finding("106", "P3 metafile splices must be a non-negative integer, got {!r}".format(meta["splices"])))
+    if "inputsUsed" in meta and not _is_nonneg_int(meta["inputsUsed"]):
+        findings.append(_finding("107", "P3 metafile inputsUsed must be a non-negative integer, got {!r}".format(meta["inputsUsed"])))
+    if "printerProfile" in meta and not isinstance(meta["printerProfile"], dict):
+        findings.append(_finding("108", "P3 metafile printerProfile must be an object"))
+
+    if palette_text is not None:
+        try:
+            palette = json.loads(palette_text)
+        except ValueError as exc:
+            findings.append(_finding("110", "P3 palette.json is not valid JSON: {}".format(exc)))
+            return findings
+        if not isinstance(palette, dict):
+            findings.append(_finding("111", "P3 palette.json is not a JSON object"))
+            return findings
+        for key in ("version", "drives", "splices", "pingCount", "algorithms"):
+            if key not in palette:
+                findings.append(_finding("112", "P3 palette.json missing required key {!r}".format(key)))
+        if "pingCount" in palette and not _is_nonneg_int(palette["pingCount"]):
+            findings.append(_finding("113", "P3 palette.json pingCount must be a non-negative integer"))
+        elif _is_nonneg_int(meta.get("pings")) and "pingCount" in palette and meta["pings"] != palette["pingCount"]:
+            findings.append(_finding("103", "P3 metafile pings ({}) != palette.json pingCount ({})".format(
+                meta["pings"], palette["pingCount"])))
+        if "splices" in palette:
+            if not isinstance(palette["splices"], list):
+                findings.append(_finding("114", "P3 palette.json splices must be a list"))
+            elif _is_nonneg_int(meta.get("splices")) and meta["splices"] != len(palette["splices"]):
+                findings.append(_finding("115", "P3 metafile splices ({}) != len(palette.json splices) ({})".format(
+                    meta["splices"], len(palette["splices"]))))
+        if "pings" in palette:
+            if not isinstance(palette["pings"], list):
+                findings.append(_finding("116", "P3 palette.json pings must be a list when present"))
+            elif _is_nonneg_int(palette.get("pingCount")) and palette["pingCount"] != len(palette["pings"]):
+                findings.append(_finding("103", "P3 palette.json pingCount ({}) != len(pings) ({})".format(
+                    palette["pingCount"], len(palette["pings"]))))
 
     return findings
 
 
 def lint_file(path):
-    # Palette 3 output is a ZIP-based MCFX archive, not a plain JSON file.
-    # Validate the archive's meta.json (and confirm print.gcode is present).
+    # Palette 3 output is a ZIP-based MCFX/MAFX archive, not a plain JSON file.
     if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as archive:
-            names = archive.namelist()
-            findings = []
-            if "meta.json" not in names:
-                findings.append(_finding("100", "MCFX archive has no meta.json"))
-            else:
-                findings.extend(lint_p3_metafile(
-                    archive.read("meta.json").decode("utf-8", errors="replace")))
-            if "print.gcode" not in names:
-                findings.append(_finding("104", "MCFX archive has no print.gcode"))
-            return findings
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = archive.namelist()
+                findings = []
+                if "meta.json" not in names:
+                    findings.append(_finding("100", "P3 archive has no meta.json"))
+                    meta_text = None
+                else:
+                    meta_text = archive.read("meta.json").decode("utf-8", errors="replace")
+                if "palette.json" not in names:
+                    findings.append(_finding("110", "P3 archive has no palette.json"))
+                    palette_text = None
+                else:
+                    palette_text = archive.read("palette.json").decode("utf-8", errors="replace")
+                if meta_text is not None:
+                    findings.extend(lint_p3_metafile(meta_text, palette_text=palette_text))
+                if not path.endswith(".mafx") and "print.gcode" not in names:
+                    findings.append(_finding("104", "MCFX archive has no print.gcode"))
+                return findings
+        except zipfile.BadZipFile as exc:
+            return [_finding("100", "P3 archive is corrupted: {}".format(exc))]
 
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()
-    if path.endswith(".json") or path.endswith(".mcfx"):
+    if path.endswith(".json") or path.endswith(".mcfx") or path.endswith(".mafx"):
         return lint_p3_metafile(text)
     return lint_gcode(text)
 

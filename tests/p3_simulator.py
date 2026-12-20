@@ -28,6 +28,7 @@ import json
 import re
 import struct
 import sys
+import zipfile
 
 HEX_LONG = re.compile(r"^D([0-9a-f]{8})$")
 HEX_SHORT = re.compile(r"^D([0-9a-f]{4})$")
@@ -189,23 +190,93 @@ def simulate(text, min_splice=70.0, min_first_splice=100.0,
     return rejects
 
 
-def simulate_metafile(text):
-    """Validate a Palette 3 .mcfx metafile the way the device parses it."""
+def _is_nonneg_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def simulate_metafile(text, palette_text=None):
+    """Validate Palette 3 meta.json (and optional palette.json) matching omega.py."""
     try:
         meta = json.loads(text)
     except ValueError as exc:
         return [_reject("100", "metafile is not valid JSON: {}".format(exc))]
     if not isinstance(meta, dict):
         return [_reject("101", "metafile is not a JSON object")]
-    if not meta.get("filaments"):
-        return [_reject("102", "metafile declares no filaments")]
-    return []
+    rejects = []
+    for key in ("version", "printerProfile", "totalLength", "inputsUsed", "splices", "pings", "filaments"):
+        if key not in meta:
+            rejects.append(_reject("103", "metafile missing required key {!r}".format(key)))
+    filaments = meta.get("filaments")
+    if not isinstance(filaments, list) or not filaments:
+        rejects.append(_reject("102", "metafile declares no filaments"))
+    if "pings" in meta and not _is_nonneg_int(meta["pings"]):
+        rejects.append(_reject("104", "metafile pings must be a non-negative integer"))
+    if "splices" in meta and not _is_nonneg_int(meta["splices"]):
+        rejects.append(_reject("105", "metafile splices must be a non-negative integer"))
+    if "inputsUsed" in meta and not _is_nonneg_int(meta["inputsUsed"]):
+        rejects.append(_reject("106", "metafile inputsUsed must be a non-negative integer"))
+    if "printerProfile" in meta and not isinstance(meta["printerProfile"], dict):
+        rejects.append(_reject("107", "metafile printerProfile must be an object"))
+
+    if palette_text is not None:
+        try:
+            palette = json.loads(palette_text)
+        except ValueError as exc:
+            rejects.append(_reject("110", "palette.json is not valid JSON: {}".format(exc)))
+            return rejects
+        if not isinstance(palette, dict):
+            rejects.append(_reject("111", "palette.json is not a JSON object"))
+            return rejects
+        for key in ("version", "drives", "splices", "pingCount", "algorithms"):
+            if key not in palette:
+                rejects.append(_reject("112", "palette.json missing required key {!r}".format(key)))
+        if "pingCount" in palette and not _is_nonneg_int(palette["pingCount"]):
+            rejects.append(_reject("113", "palette.json pingCount must be a non-negative integer"))
+        elif _is_nonneg_int(meta.get("pings")) and "pingCount" in palette and meta["pings"] != palette["pingCount"]:
+            rejects.append(_reject("114", "meta.pings ({}) != palette.pingCount ({})".format(
+                meta["pings"], palette["pingCount"])))
+        if "splices" in palette:
+            if not isinstance(palette["splices"], list):
+                rejects.append(_reject("115", "palette.json splices must be a list"))
+            elif _is_nonneg_int(meta.get("splices")) and meta["splices"] != len(palette["splices"]):
+                rejects.append(_reject("116", "meta.splices ({}) != len(palette.splices) ({})".format(
+                    meta["splices"], len(palette["splices"]))))
+        if "pings" in palette:
+            if not isinstance(palette["pings"], list):
+                rejects.append(_reject("117", "palette.json pings must be a list when present"))
+            elif _is_nonneg_int(palette.get("pingCount")) and palette["pingCount"] != len(palette["pings"]):
+                rejects.append(_reject("118", "palette.pingCount ({}) != len(palette.pings) ({})".format(
+                    palette["pingCount"], len(palette["pings"]))))
+    return rejects
 
 
 def simulate_file(path, **limits):
+    if zipfile.is_zipfile(path):
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = archive.namelist()
+                rejects = []
+                if "meta.json" not in names:
+                    rejects.append(_reject("100", "P3 archive has no meta.json"))
+                    meta_text = None
+                else:
+                    meta_text = archive.read("meta.json").decode("utf-8", errors="replace")
+                if "palette.json" not in names:
+                    rejects.append(_reject("110", "P3 archive has no palette.json"))
+                    palette_text = None
+                else:
+                    palette_text = archive.read("palette.json").decode("utf-8", errors="replace")
+                if meta_text is not None:
+                    rejects.extend(simulate_metafile(meta_text, palette_text=palette_text))
+                if not path.endswith(".mafx") and "print.gcode" not in names:
+                    rejects.append(_reject("120", "MCFX archive has no print.gcode"))
+                return rejects
+        except zipfile.BadZipFile as exc:
+            return [_reject("100", "P3 archive is corrupted: {}".format(exc))]
+
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()
-    if path.endswith(".mcfx") or path.endswith(".json"):
+    if path.endswith(".mcfx") or path.endswith(".mafx") or path.endswith(".json"):
         return simulate_metafile(text)
     return simulate(text, **limits)
 
@@ -223,13 +294,10 @@ def main(argv=None):
     report = {}
     total = 0
     for path in args.files:
-        if path.endswith(".mcfx") or path.endswith(".json"):
-            rejects = simulate_file(path)
-        else:
-            rejects = simulate_file(path,
-                                    min_splice=args.min_splice,
-                                    min_first_splice=args.min_first_splice,
-                                    ping_length=args.ping_length)
+        rejects = simulate_file(path,
+                                min_splice=args.min_splice,
+                                min_first_splice=args.min_first_splice,
+                                ping_length=args.ping_length)
         report[path] = rejects
         total += len(rejects)
         if not args.json:
