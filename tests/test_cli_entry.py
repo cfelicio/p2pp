@@ -3,27 +3,18 @@
 import os
 import subprocess
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _run_probe(code, extra_args=()):
-    with tempfile.TemporaryDirectory() as shim_dir:
-        # Provide minimal requests_toolbelt stub so this test stays independent of
-        # whether optional GUI upload progress deps are installed in the test host.
-        with open(os.path.join(shim_dir, "requests_toolbelt.py"), "w", encoding="utf-8") as fh:
-            fh.write("MultipartEncoder = object\nMultipartEncoderMonitor = object\n")
-        env = os.environ.copy()
-        env["PYTHONPATH"] = shim_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        return subprocess.run(
-            [sys.executable, "-B", "-c", code, *extra_args],
-            cwd=ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+    return subprocess.run(
+        [sys.executable, "-B", "-c", code, *extra_args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def test_p2pp_main_cli_installs_headless_shim_and_never_imports_qt():
