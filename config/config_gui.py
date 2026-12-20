@@ -297,7 +297,7 @@ def remove_p2ppconfig(store):
                     ";P2PP SPLICEOFFSET",
                     ";P2PP EXTRAENDFILAMENT",
                     ";P2PP MATERIAL_DEFAULT",
-                    ";P2PP LINEARPINGLENGTHT",
+                    ";P2PP LINEARPINGLENGTH",
                     ";P2PP CONSOLEWAIT",
                     ";P2PP SAVEUNPROCESSED",
                     ";P2PP SIDEWIPE",
@@ -383,7 +383,7 @@ def on_config():
         ]
 
         if cfg["linearpingenable"]:
-            basiccode.append(";P2PP LINEARPINGLENGTHT={}".format(cfg["linearping"]))
+            basiccode.append(";P2PP LINEARPINGLENGTH={}".format(cfg["linearping"]))
 
         if cfg["consolewait"]:
             basiccode.append(";P2PP CONSOLEWAIT")
