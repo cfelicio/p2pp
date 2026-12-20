@@ -14,23 +14,34 @@ import sys
 import traceback
 
 
-def main():
-    import sys
+def run_cli(argv):
+    """Run headless CLI post-processing without importing PyQt5."""
+    os.environ["P2PP_HEADLESS"] = "1"
+    import p2pp.headless
+    sys.modules["p2pp.gui"] = p2pp.headless
 
+    from p2pp.mcf import p2pp_process_file_cli
+
+    if len(argv) < 2:
+        print("Usage: P2PP.py --cli input.gcode [output.gcode]")
+        sys.exit(1)
+
+    input_file = argv[1]
+    output_file = argv[2] if len(argv) > 2 else None
+
+    try:
+        p2pp_process_file_cli(input_file, output_file)
+        sys.exit(0)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(1)
+
+
+def main():
     if "--cli" in sys.argv:
         sys.argv.remove("--cli")
-        from p2pp.mcf import p2pp_process_file_cli
-        if len(sys.argv) < 2:
-            print("Usage: P2PP.py --cli input.gcode [output.gcode]")
-            sys.exit(1)
-        input_file = sys.argv[1]
-        output_file = sys.argv[2] if len(sys.argv) > 2 else None
-        try:
-            p2pp_process_file_cli(input_file, output_file)
-            sys.exit(0)
-        except Exception as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
+        run_cli(sys.argv)
 
     if len(sys.argv) == 2 and sys.argv[1].lower() == "-config":
         import config.config_gui as gui
