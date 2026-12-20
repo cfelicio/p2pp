@@ -131,9 +131,8 @@ def loadconfig(tpe, inifile, store):
     try:
         store.clear()
         file = addtopath(folder(tpe), inifile)
-        inputfile = open(file, "r", encoding="utf8")
-        config = inputfile.readlines()
-        inputfile.close()
+        with open(file, "r", encoding="utf8") as inputfile:
+            config = inputfile.readlines()
 
         for line in config:
             if not line.startswith("#"):
@@ -158,10 +157,10 @@ def writeconfig(tpe, inifile, outstore):
 
     try:
         file = addtopath(folder(tpe), inifile + ".ini")
-        outputfile = open(file, "wb")
-        outputfile.write("# Generated config file [{}]with P2PP Configurator {}".format(inifile, separator).encode('utf8'))
-        for entry in sorted(outstore.keys()):
-            outputfile.write("{} = {}{}".format(entry, outstore[entry], separator).encode('utf8'))
+        with open(file, "wb") as outputfile:
+            outputfile.write("# Generated config file [{}]with P2PP Configurator {}".format(inifile, separator).encode('utf8'))
+            for entry in sorted(outstore.keys()):
+                outputfile.write("{} = {}{}".format(entry, outstore[entry], separator).encode('utf8'))
 
     except (IOError, KeyError):
         conf.create_logitem("error writing config file {}".format(inifile), "red")
@@ -169,9 +168,8 @@ def writeconfig(tpe, inifile, outstore):
 
 def omega_inspect(file):
     try:
-        inf = open(file, "r", encoding="utf8")
-        lines = inf.readlines()
-        inf.close()
+        with open(file, "r", encoding="utf8") as inf:
+            lines = inf.readlines()
     except (IOError, UnicodeDecodeError):
         conf.form.statusBar.showMessage("Could not read from {}".format(file))
         return

@@ -164,8 +164,9 @@ def gcode_process_toolchange(new_tool):
 
             else:
                 gui.log_warning(gui_format.format(min_length, length, v.last_parsed_layer, v.current_tool + 1))
-                v.filament_short[new_tool] = max(v.filament_short[new_tool],
-                                                 v.min_start_splice_length - v.splice_length[-1])
+                if new_tool >= 0:
+                    v.filament_short[new_tool] = max(v.filament_short[new_tool],
+                                                     v.min_start_splice_length - v.splice_length[-1])
 
         v.previous_toolchange_location = v.splice_extruder_position[-1]
 
@@ -427,13 +428,16 @@ def parse_gcode_second_pass():
     intower = False
     purge = False
     total_line_count = len(v.parsed_gcode)
+    if total_line_count == 0:
+        return
     v.retraction = 0
     v.last_parsed_layer = -1
     v.previous_block_classification = v.parsed_gcode[0][gcode.CLASS]
 
     # include firmware purge length accounting
     v.total_material_extruded = v.firmwarepurge
-    v.material_extruded_per_color[v.current_tool] = v.firmwarepurge
+    if v.current_tool >= 0:
+        v.material_extruded_per_color[v.current_tool] = v.firmwarepurge
 
     for process_line_count in range(total_line_count):
 
@@ -952,7 +956,8 @@ def config_checks():
 
     skippable = optimize_tower_skip(int(v.max_tower_z_delta / v.layer_height))
     if v.tower_delta:
-        v.skippable_layer[0] = False
+        if v.skippable_layer:
+            v.skippable_layer[0] = False
         if skippable > 0:
             gui.log_warning(
                 "TOWERDELTA in effect for {} Layers or {:.2f}mm".format(skippable, skippable * v.layer_height))
@@ -1017,14 +1022,12 @@ def p2pp_process_file(input_file, output_file):
 
     # Read the input file
     try:
-        opf = open(input_file, encoding='utf-8')
-        gui.create_logitem("Reading File " + input_file)
-        gui.progress_string(1)
-        v.input_gcode = opf.readlines()
-        opf.close()
-        v.input_gcode = [item.strip() for item in v.input_gcode]
+        with open(input_file, encoding='utf-8') as opf:
+            gui.create_logitem("Reading File " + input_file)
+            gui.progress_string(1)
+            v.input_gcode = [item.strip() for item in opf.readlines()]
 
-    except (IOError, MemoryError):
+    except (OSError, MemoryError):
         gui.log_warning("Error Reading: '{}'".format(input_file))
         return
 
@@ -1044,11 +1047,10 @@ def p2pp_process_file(input_file, output_file):
         pre, ext = os.path.splitext(input_file)
         of = pre + "_unprocessed" + ext
         gui.create_logitem("Saving unpocessed code to: " + of)
-        opf = open(of, "wb")
-        for line in v.input_gcode:
-            opf.write(line.encode('utf8'))
-            opf.write("\n""".encode('utf8'))
-        opf.close()
+        with open(of, "wb") as opf:
+            for line in v.input_gcode:
+                opf.write(line.encode('utf8'))
+                opf.write(b"\n")
 
     gui.progress_string(4)
     gui.create_logitem("GCode Analysis ... Pass 1")
@@ -1168,14 +1170,11 @@ def p2pp_process_file(input_file, output_file):
 
         gui.create_logitem("Generating PALETTE MAF/MSF file: " + maffile)
 
-        maf = open(maffile, 'wb')
-
-        for h in header:
-            h = str(h).strip("\r\n")
-            maf.write(h.encode('ascii'))
-            maf.write("\r\n".encode('ascii'))
-
-        maf.close()
+        with open(maffile, 'wb') as maf:
+            for h in header:
+                h = str(h).strip("\r\n")
+                maf.write(h.encode('ascii'))
+                maf.write(b"\r\n")
 
     gui.print_summary(omega_result['summary'])
 
