@@ -66,6 +66,7 @@ def test_generate_palette_copies_inputs_recalc():
     v.accessory_mode = False
     v.colors = 4
     v.splice_extruder_position = [150.0, 400.0]
+    v.splice_length = [150.0, 250.0]
     v.splice_used_tool = [0, 1]
     v.palette_inputs_used = [True, True, False, False, False, False, False, False]
     v.filament_type = ["PLA", "PLA", "PLA", "PLA"]
@@ -78,9 +79,33 @@ def test_generate_palette_copies_inputs_recalc():
     assert pal["drives"][0] == 1
 
 
+def test_o32_default_fallback_and_o40_newline():
+    v.reset_run_state()
+    v.palette3 = False
+    v.palette_plus = False
+    v.used_filament_types = ["PLA", "PETG"]
+    v.filament_type = ["PLA", "PETG", "", ""]
+    v.splice_used_tool = [0, 1]
+    v.splice_extruder_position = [150.0, 400.0]
+    v.splice_length = [150.0, 250.0]
+    v.palette_inputs_used = [True, True, False, False, False, False, False, False]
+    v.filament_color_code = ["FF0000", "00FF00", "-", "-"]
+    v.printer_profile_string = "0" * 16
+    v.autoloadingoffset = 10
+    v.splice_algorithm_dictionary = {}
+    v.splice_algorithm_table = []
+    # Default v.default_splice_algorithm is [0, 0, 0] (list), not an Omega string.
+    omega.algorithm_create_table()
+    assert v.splice_algorithm_table == ["D12 D0000 D0000 D0000"]
+    result = omega.header_generate_omega_palette2("test")
+    assert "O40 D10\n" in result["header"]
+    v.reset_run_state()
+
+
 if __name__ == "__main__":
     test_omega_imports_in_isolation_without_circular_error()
     test_p3_zero_splice_with_empty_inputs_used_does_not_crash()
     test_algorithm_create_table_ignores_missing_filament_type()
     test_generate_palette_copies_inputs_recalc()
+    test_o32_default_fallback_and_o40_newline()
     print("PASS: omega safety tests")

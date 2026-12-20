@@ -114,7 +114,7 @@ def algorithm_create_table():
                 gui.log_warning("WARNING: No Algorithm defined for transitioning" +
                                 " {} to {}. Using Default".format(v.filament_type[i],
                                                                   v.filament_type[j]))
-                if v.default_splice_algorithm is None:
+                if v.default_splice_algorithm is None or isinstance(v.default_splice_algorithm, list):
                     if v.palette_plus:
                         algo = "0,0,0"
                     else:
@@ -333,7 +333,7 @@ def header_generate_omega_palette2(job_name):
                       .format(v.splice_algorithm_table[i]))
 
     if v.autoloadingoffset > 0:
-        header.append("O40 D{}".format(v.autoloadingoffset))
+        header.append("O40 D{}\n".format(v.autoloadingoffset))
     else:
         v.autoloadingoffset = 0
 
