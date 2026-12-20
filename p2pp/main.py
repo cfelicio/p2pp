@@ -46,7 +46,7 @@ def main():
     if len(sys.argv) == 2 and sys.argv[1].lower() == "-config":
         import config.config_gui as gui
         gui.init_gui()
-        sys.exit(-1)
+        sys.exit(0)
 
     import p2pp.checkversion as checkversion
     import p2pp.mcf as mcf
@@ -81,16 +81,12 @@ def main():
             gui.app.sync()
 
             if platformD == 'Darwin':
-                gui.create_logitem("<b>open -W -a P2PP.app --args<b>", "red")
+                gui.create_logitem("<b>open -W -a P2PP.app --args</b>", "red")
 
-            if platformD == 'linux':
-                pathname = os.path.dirname(sys.argv[0])
-                pathname = pathname.replace(" ", "! ")
+            if platformD == 'Linux':
                 gui.create_logitem("<b>{}/P2PP</b>".format(os.path.dirname(sys.argv[0]).replace(" ", "! ")), "red")
 
             if platformD == 'Windows':
-                pathname = os.path.dirname(sys.argv[0])
-                pathname = pathname.replace(" ", "! ")
                 gui.create_logitem("<b>{}\\p2pp.exe</b>".format(os.path.dirname(sys.argv[0]).replace(" ", "! ")), "red")
 
             gui.app.sync()

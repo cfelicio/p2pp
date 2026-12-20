@@ -33,7 +33,7 @@ class QDropTarget(QPushButton):
         urls = data.urls()
         if urls and urls[0].scheme() == 'file':
             filepath = str(urls[0].path())
-            if sys.platform != 'darwin':
+            if sys.platform == 'win32':
                 filepath = filepath[1:]
             pp = prusaconfig.omega_inspect(filepath)
             event.acceptProposedAction()

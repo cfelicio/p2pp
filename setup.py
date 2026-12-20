@@ -47,8 +47,8 @@ if sys.platform == "darwin":
             'CFBundleName': 'P2PP',
             'CFBundleDisplayName': 'P2PP',
             'CFBundleIdentifier': "com.p2pp.app",
-            'CFBundleVersion': "1.0.0",
-            'CFBundleShortVersionString': "1.0.0",
+            'CFBundleVersion': Version,
+            'CFBundleShortVersionString': Version,
             'NSHighResolutionCapable': True,
             'LSMinimumSystemVersion': '11.0',
             'LSArchitecturePriority': ['arm64', 'x86_64']
@@ -130,7 +130,7 @@ if sys.platform == "win32":
               "build_exe": build_exe_options,
               "bdist_msi": bdist_msi_options
           },
-          executables=[Executable("p2pp.py", 
+          executables=[Executable("P2PP.py", 
                                 base="Win32GUI", 
                                 icon="icons/icon.ico",
                                 target_name="P2PP")]

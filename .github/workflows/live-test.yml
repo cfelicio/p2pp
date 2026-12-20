@@ -149,7 +149,7 @@ jobs:
           else
             echo "No processed G-code found — running full pipeline"
             export P2PP_SKIP_P3=1
-            bash scripts/e2e_pipeline.sh || true
+            bash scripts/e2e_pipeline.sh
             if [ -f .live-test-out/processed.gcode ]; then
               python3 tests/p3_simulator.py .live-test-out/processed.gcode
             fi
