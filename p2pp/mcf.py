@@ -19,6 +19,8 @@ from p2pp.omega import header_generate_omega, header_generate_omega_palette3
 from p2pp.sidewipe import create_side_wipe
 import p2pp.manualswap as swap
 import base64
+import binascii
+import tempfile
 import version
 import zipfile
 
@@ -1064,89 +1066,90 @@ def p2pp_process_file(input_file, output_file):
     ######################
 
     path, _ = os.path.split(output_file)
+    stage_parent = path or None
 
-    if v.palette3 and not v.accessory_mode:
-        opf = open(os.path.join(path, "print.gcode"), "wb")
-        gui.create_logitem("Generating MCFX file: " + output_file)
-    else:
-        opf = open(output_file, "wb")
-        gui.create_logitem("Generating GCODE file: (temp location, PS will move) " + output_file)
-
-    if not v.accessory_mode and not v.palette3:
-        for line in header:
-            opf.write(line.encode('utf8'))
-        opf.write(
-            ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-        opf.write("T0\n".encode('utf8'))
-    else:
-        opf.write(
-            ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-
-    if v.splice_offset == 0:
-        gui.log_warning("SPLICE_OFFSET not defined")
-    for line in v.processed_gcode:
-        try:
-            opf.write(line.encode('utf8'))
-        except IOError:
-            gui.log_warning("Line : {} could not be written to output".format(line))
-        opf.write("\n".encode('utf8'))
-    opf.close()
-
-    if v.palette3:
-        meta, palette = header_generate_omega_palette3(None)
-
-        meta_file = os.path.join(path, "meta.json")
-        palette_file = os.path.join(path, "palette.json")
-        im_file = os.path.join(path, "thumbnail.png")
-
-        # 22/02/2022 added accessory mode for palette 3
-        if v.accessory_mode:
-            gcode_file = output_file
+    with tempfile.TemporaryDirectory(prefix="p2pp_p3_", dir=stage_parent) as stage_dir:
+        if v.palette3 and not v.accessory_mode:
+            gcode_target = os.path.join(stage_dir, "print.gcode")
+            gui.create_logitem("Generating MCFX file: " + output_file)
         else:
-            gcode_file = os.path.join(path, "print.gcode")
+            gcode_target = output_file
+            gui.create_logitem("Generating GCODE file: (temp location, PS will move) " + output_file)
 
-        gui.create_logitem("Generating Palette 3 output files")
-        mf = open(meta_file, 'wb')
-        mf.write(meta.__str__().encode('ascii'))
-        mf.close()
+        with open(gcode_target, "wb") as opf:
+            if not v.accessory_mode and not v.palette3:
+                for line in header:
+                    opf.write(line.encode('utf8'))
+                opf.write(
+                    ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
+                opf.write("T0\n".encode('utf8'))
+            else:
+                opf.write(
+                    ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
 
+            if v.splice_offset == 0:
+                gui.log_warning("SPLICE_OFFSET not defined")
+            for line in v.processed_gcode:
+                try:
+                    opf.write(line.encode('utf8'))
+                except OSError:
+                    gui.log_warning("Line : {} could not be written to output".format(line))
+                opf.write("\n".encode('utf8'))
 
-        pa = open(palette_file, 'wb')
-        pa.write(palette.__str__().encode('ascii'))
-        pa.close()
+        if v.palette3:
+            meta, palette = header_generate_omega_palette3(None)
 
-        im = open(im_file, "wb")
-        if len(v.p3_thumbnail_data) == 0:
-            gui.log_warning("Thumbnail Info missing (Printer Settings/General/Firmware/G-Code Thumbnail")
-        try:
-            im.write(base64.b64decode(v.p3_thumbnail_data))
-        except:
-            gui.log_warning("Error in Thumbnail... could not generate previed")
-        im.close()
+            meta_file = os.path.join(stage_dir, "meta.json")
+            palette_file = os.path.join(stage_dir, "palette.json")
+            im_file = os.path.join(stage_dir, "thumbnail.png")
 
-        # 22/02/2022 added accessory mode for palette 3
-        if v.accessory_mode:
-            maffile = maffile + ".mafx"
-            maffile = maffile.replace(".gcode", "")
-            maffile = maffile.replace(".mcfx", "")
-            gui.create_logitem("Generating PALETTE MAFX file: " + maffile)
-            zipf = zipfile.ZipFile(maffile, 'w', zipfile.ZIP_DEFLATED)
-            zipf.write(meta_file, "meta.json")
-            zipf.write(palette_file, "palette.json")
-            zipf.write(im_file, "thumbnail.png")
-            zipf.close()
-        else:
-            zipf = zipfile.ZipFile(output_file, 'w', zipfile.ZIP_DEFLATED)
-            zipf.write(meta_file, "meta.json")
-            zipf.write(palette_file, "palette.json")
-            zipf.write(gcode_file, "print.gcode")
-            zipf.write(im_file, "thumbnail.png")
-            zipf.close()
-            os.remove(os.path.join(path, "print.gcode"))
+            gui.create_logitem("Generating Palette 3 output files")
+            with open(meta_file, 'wb') as mf:
+                mf.write(str(meta).encode('ascii'))
 
-        os.remove(meta_file)
-        os.remove(palette_file)
-        os.remove(im_file)
+            with open(palette_file, 'wb') as pa:
+                pa.write(str(palette).encode('ascii'))
+
+            with open(im_file, "wb") as im:
+                if len(v.p3_thumbnail_data) == 0:
+                    gui.log_warning("Thumbnail Info missing (Printer Settings/General/Firmware/G-Code Thumbnail")
+                try:
+                    im.write(base64.b64decode(v.p3_thumbnail_data))
+                except (binascii.Error, ValueError):
+                    gui.log_warning("Error in Thumbnail... could not generate preview")
+
+            if v.accessory_mode:
+                maffile = maffile + ".mafx"
+                maffile = maffile.replace(".gcode", "")
+                maffile = maffile.replace(".mcfx", "")
+                gui.create_logitem("Generating PALETTE MAFX file: " + maffile)
+                archive_dir = os.path.dirname(maffile) or None
+                fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=archive_dir)
+                os.close(fd)
+                try:
+                    with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                        zipf.write(meta_file, "meta.json")
+                        zipf.write(palette_file, "palette.json")
+                        zipf.write(im_file, "thumbnail.png")
+                    os.replace(tmp_zip, maffile)
+                except BaseException:
+                    if os.path.exists(tmp_zip):
+                        os.unlink(tmp_zip)
+                    raise
+            else:
+                fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=stage_parent)
+                os.close(fd)
+                try:
+                    with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                        zipf.write(meta_file, "meta.json")
+                        zipf.write(palette_file, "palette.json")
+                        zipf.write(gcode_target, "print.gcode")
+                        zipf.write(im_file, "thumbnail.png")
+                    os.replace(tmp_zip, output_file)
+                except BaseException:
+                    if os.path.exists(tmp_zip):
+                        os.unlink(tmp_zip)
+                    raise
 
     # 22/02/2022 added accessory mode for palette 3
     if v.accessory_mode and not v.palette3:
