@@ -68,7 +68,7 @@ def color2rgb(c):
         if c[0] == "#":
             c = c[1:]
         c = ("000000" + c)[-6:]
-        r = hex2int(c[0:1])
+        r = hex2int(c[0:2])
         g = hex2int(c[2:4])
         b = hex2int(c[4:6])
         return {'r': r, 'g': g, 'b': b}
