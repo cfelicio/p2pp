@@ -28,5 +28,7 @@ def swap_pause(command):
     gc.issue_code(command)
 
 
-def swap_unpause(z=v.current_position_z):
+def swap_unpause(z=None):
+    if z is None:
+        z = v.current_position_z
     gc.issue_code("G1 Z{:.2f} F10800".format(z))
