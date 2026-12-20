@@ -99,7 +99,7 @@ def algorithm_create_table():
                                          v.used_filament_types.index(v.filament_type[j]) + 1)
                 if algo_key in splice_list:
                     continue
-            except (IndexError, KeyError):
+            except (IndexError, KeyError, ValueError):
                 continue
 
             if not algorithm_transition_used(i, j):
@@ -216,7 +216,12 @@ def header_generate_omega_paletteplus():
     cu = "cu:"
     for i in range(4):
         if v.palette_inputs_used[i]:
-            cu = cu + "{}{};".format(v.used_filament_types.index(v.filament_type[i]) + 1,
+            try:
+                material_idx = v.used_filament_types.index(v.filament_type[i]) + 1
+            except ValueError:
+                material_idx = 1
+                gui.log_warning("Filament type {!r} not in used_filament_types; defaulting to 1".format(v.filament_type[i]))
+            cu = cu + "{}{};".format(material_idx,
                                      find_nearest_colour(v.filament_color_code[i].strip("\n"))
                                      )
         else:
@@ -282,8 +287,13 @@ def header_generate_omega_palette2(job_name):
 
     for i in initools:
         if i != -1:
+            try:
+                material_idx = v.used_filament_types.index(v.filament_type[i]) + 1
+            except ValueError:
+                material_idx = 1
+                gui.log_warning("Filament type {!r} not in used_filament_types; defaulting to 1".format(v.filament_type[i]))
 
-            omega_str += " D{}{}{}{}".format(v.used_filament_types.index(v.filament_type[i]) + 1,
+            omega_str += " D{}{}{}{}".format(material_idx,
                                              v.filament_color_code[i].strip("\n"),
                                              find_nearest_colour(v.filament_color_code[i].strip("\n")),
                                              v.filament_type[i].strip("\n")
@@ -530,7 +540,7 @@ def generate_palette():
                 {"id": v.inputs_recalc[v.splice_used_tool[i]], "length": round(v.splice_extruder_position[i] + v.autoloadingoffset, 4)})
 
         v.splice_list = []
-        palette["drives"] = v.inputs_recalc
+        palette["drives"] = list(v.inputs_recalc)
 
 
         for i in range(v.colors):
@@ -571,5 +581,11 @@ def generate_print_algo_table():
     return information_table
 
 def header_generate_omega_palette3(job_name):
+    if v.palette3 and len(v.splice_extruder_position) < 2:
+        try:
+            drive_used = v.splice_used_tool[0] + 1
+        except IndexError:
+            drive_used = 1
+        v.palette_inputs_used[drive_used - 1] = True
     reduce_filament_types()
     return generate_meta(), generate_palette()

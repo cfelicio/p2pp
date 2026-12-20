@@ -13,7 +13,6 @@ import re
 import p2pp.gui as gui
 import p2pp.variables as v
 import p2pp.p2ppparams as parameters
-from p2pp.omega import algorithm_process_material_configuration
 
 
 # SECTION OBSOLETE HELPERS
@@ -365,6 +364,7 @@ def parse_config_parameters():
                 m = v.regex_p2pp.match(line)
                 if m:
                     if m.group(1).startswith("MATERIAL"):
+                        from p2pp.omega import algorithm_process_material_configuration
                         algorithm_process_material_configuration(m.group(1)[9:])
                     else:
                         parameters.check_config_parameters(m.group(1), m.group(2))
