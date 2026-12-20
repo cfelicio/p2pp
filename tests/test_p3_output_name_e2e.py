@@ -19,7 +19,6 @@ import p2pp.headless  # noqa: E402
 sys.modules["p2pp.gui"] = p2pp.headless
 
 import p2pp.mcf as mcf  # noqa: E402
-import p2pp.purgetower as pt  # noqa: E402
 import p2pp.variables as v  # noqa: E402
 
 MINIMAL_P3_GCODE = """\
@@ -40,48 +39,7 @@ M104 S0
 """
 
 
-def _reset_state():
-    v.palette3 = False
-    v.accessory_mode = False
-    v.palette_plus = False
-    v.p3_uploadfile = False
-    v.process_warnings = []
-    v.processed_gcode = []
-    v.parsed_gcode = []
-    v.input_gcode = []
-    v.splice_extruder_position = []
-    v.splice_used_tool = []
-    v.splice_length = []
-    v.ping_extruder_position = []
-    v.ping_extrusion_between_pause = []
-    v.layer_end = []
-    v.skippable_layer = []
-    v.palette_inputs_used = [False] * 8
-    v.material_extruded_per_color = [0] * 8
-    v.spliced_filament_types = []
-    v.used_filament_types = []
-    v.filament_type = [""] * 20
-    v.filament_color_code = ["-"] * 20
-    v.total_material_extruded = 0
-    v.current_tool = -1
-    v.set_tool = -1
-    v.last_parsed_layer = -1
-    v.splice_offset = 0
-    v.printer_profile_string = ""
-    v.p3_thumbnail_data = ""
-    v.p3_thumbnail = False
-    v.p3_processing_thumbnail_end = False
-    v.ignore_warnings = True
-    v.consolewait = False
-    pt.solidlayer = []
-    pt.emptylayer = []
-    pt.brimlayer = []
-    pt.last_posx = None
-    pt.last_posy = None
-
-
 def _run_with_env(output_name, host):
-    _reset_state()
     with tempfile.TemporaryDirectory() as tmpdir:
         in_path = os.path.join(tmpdir, "input.gcode")
         out_path = os.path.join(tmpdir, "out.mcfx")
@@ -99,7 +57,7 @@ def _run_with_env(output_name, host):
                     mcf.p2pp_process_file(in_path, out_path)
                     return [call.args[0] for call in mock_warn.call_args_list]
                 finally:
-                    _reset_state()
+                    v.reset_run_state()
 
 
 def test_p3_output_name_warnings_reach_gui_log_warning():

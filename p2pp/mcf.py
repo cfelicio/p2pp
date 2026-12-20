@@ -971,6 +971,9 @@ def p2pp_process_file_cli(input_file, output_file):
 
 
 def p2pp_process_file(input_file, output_file):
+    v.reset_run_state()
+    purgetower.reset_state()
+    swap.warning = True
     starttime = time.time()
 
     if output_file is None:

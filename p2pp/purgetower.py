@@ -28,6 +28,17 @@ current_purge_index = 0
 last_posx = None
 last_posy = None
 
+
+def reset_state():
+    global solidlayer, emptylayer, brimlayer, current_purge_form, current_purge_index, last_posx, last_posy
+    solidlayer = []
+    emptylayer = []
+    brimlayer = []
+    current_purge_form = PURGE_SOLID
+    current_purge_index = 0
+    last_posx = None
+    last_posy = None
+
 # SECTION HELPERS
 
 def if_defined(x, y):

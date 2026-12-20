@@ -421,3 +421,31 @@ firmwarepurge = 0
 mapphysical = False
 mapphysicalfrom = -1
 mapphysicalto = -1
+
+import copy as _copy
+
+_EXCLUDED_RESET_KEYS = frozenset({
+    "classes",
+    "regex_p2pp",
+    "P3_HOSTNAME_MAX_LENGTH",
+    "P3_HOSTNAME_PATTERN",
+    "_copy",
+    "_EXCLUDED_RESET_KEYS",
+    "_INITIAL_STATE",
+})
+
+_INITIAL_STATE = {
+    _k: _copy.deepcopy(_v)
+    for _k, _v in list(globals().items())
+    if not _k.startswith("__")
+    and _k not in _EXCLUDED_RESET_KEYS
+    and not callable(_v)
+    and not isinstance(_v, type(re))
+}
+
+
+def reset_run_state():
+    """Reset mutable per-run globals to their initial module defaults."""
+    g = globals()
+    for key, default_val in _INITIAL_STATE.items():
+        g[key] = _copy.deepcopy(default_val)
