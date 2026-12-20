@@ -53,7 +53,7 @@ def main():
             gui.form.label_5.setText("")
             MASTER_VERSION = checkversion.get_version(checkversion.MASTER)
 
-            if MASTER_VERSION != "0.0":
+            if MASTER_VERSION and MASTER_VERSION != "0.0":
                 if semver_version.parse(v.version) < semver_version.parse(MASTER_VERSION):
                     v.version = "Version Check: New release {} available (Current version {})".format(MASTER_VERSION, ver.Version)
                     color = "red"

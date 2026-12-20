@@ -7,43 +7,34 @@ __license__ = 'GPLv3'
 __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
-import platform
+import requests
 
-MASTER = "https://raw.githubusercontent.com/vhspace/p2pp/master/version.py"
-
-_p = platform.python_version().strip()
-python_version = _p[0]
-
-# SECTION get_version
+MASTER = "https://raw.githubusercontent.com/cfelicio/p2pp/master/version.py"
+DEFAULT_TIMEOUT = 5
 
 
-def get_version(_url_):
-
+def get_version(_url_, timeout=DEFAULT_TIMEOUT):
+    """Fetch remote version.py over verified HTTPS and return 'M.mm.bbb' or '0.0'."""
     try:
-        import urllib.request
-        import ssl
-        https_sslv3_handler = urllib.request.HTTPSHandler(context=ssl.SSLContext())
-        opener = urllib.request.build_opener(https_sslv3_handler)
-        urllib.request.install_opener(opener)
-        response = opener.open(_url_).read().decode('utf-8')
-        lines = "".join(response).splitlines()
+        response = requests.get(_url_, timeout=timeout)
+        response.raise_for_status()
+        lines = response.text.splitlines()
 
-        # get version information
         _maj = -1
         _min = -1
         _bld = -1
 
         for line in lines:
             if line.startswith("MajorVersion"):
-                _maj = int(line[line.find("=")+1:])
+                _maj = int(line[line.find("=") + 1:])
             if line.startswith("MinorVersion"):
-                _min = int(line[line.find("=")+1:])
+                _min = int(line[line.find("=") + 1:])
             if line.startswith("Build"):
-                _bld = int(line[line.find("=")+1:])
+                _bld = int(line[line.find("=") + 1:])
 
         if _maj == -1 or _min == -1 or _bld == -1:
-            return None
+            return "0.0"
 
         return "{}.{:02}.{:03}".format(_maj, _min, _bld)
-    except:
+    except (requests.RequestException, ValueError):
         return "0.0"
