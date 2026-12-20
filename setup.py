@@ -82,6 +82,8 @@ if sys.platform.startswith('linux'):
             'PyQt5>=5.15.0',
             'PyQtWebEngine>=5.15.0',
             'requests>=2.31.0',
+            'requests-toolbelt>=1.0.0',
+            'urllib3>=2.8.0,<3',
             'packaging>=23.2'
         ],
         data_files=[

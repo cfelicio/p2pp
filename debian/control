@@ -12,7 +12,10 @@ Architecture: all
 Depends: ${python3:Depends},
          ${misc:Depends},
          python3-qt5 (>= 5.15.0),
-         python3-qtwebengine5 (>= 5.15.0)
+         python3-qtwebengine5 (>= 5.15.0),
+         python3-requests (>= 2.31.0),
+         python3-requests-toolbelt (>= 1.0.0),
+         python3-packaging (>= 23.2)
 Description: Palette 2 Post Processing tool for Prusa Slicer
  P2PP is a post-processing tool for PrusaSlicer that enables
  multi-material printing with the Mosaic Palette 2 device.
