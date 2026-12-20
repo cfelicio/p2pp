@@ -220,7 +220,7 @@ def set_config():
     except KeyError:
         pass
 
-    form.statusBar.showMessage("Retrieved previous confniguration")
+    form.statusBar.showMessage("Retrieved previous configuration")
 
 
 def get_config():
@@ -275,7 +275,10 @@ def get_config():
     if cfg["filaments"] is None:
         cfg["filaments"] = []
 
-    if float(cfg["linearping"]) < 350:
+    try:
+        if float(cfg["linearping"]) < 350:
+            cfg["linearping"] = "350"
+    except (ValueError, TypeError):
         cfg["linearping"] = "350"
 
     try:
@@ -363,7 +366,7 @@ def on_config():
             create_logitem("  Invalid printer profile ID", "red")
             form.statusBar.showMessage("Processing Error occurred - Invalid printer profile ID")
             form.toolBox.setCurrentIndex(7)
-            error += 1
+            return
 
         # LAYERCONFIG
 
@@ -396,15 +399,15 @@ def on_config():
 
         # sidewipe code
 
+        if cfg["sw_maxy"] == cfg["sw_miny"]:
+            cfg["sw_wiperate"] = "200"
+
         swcode = [
             ";P2PP SIDEWIPELOC=X{}".format(cfg["sw_xloc"]),
             ";P2PP SIDEWIPEMINY={}".format(cfg["sw_miny"]),
             ";P2PP SIDEWIPEMAXY={}".format(cfg["sw_maxy"]),
             ";P2PP WIPEFEEDRATE={}".format(cfg["sw_wiperate"])
         ]
-
-        if cfg["sw_maxy"] == cfg["sw_miny"]:
-            cfg["sw_wiperate"] = "200"
 
         if cfg["sw_autoadd"]:
             swcode.append(";P2PP AUTOADDPURGE")
@@ -417,7 +420,7 @@ def on_config():
             ";P2PP BIGBRAIN3D_PURGEPOSITION = {}".format(cfg["bb_xloc"]),
             ";P2PP BIGBRAIN3D_MOTORPOWER_HIGH = {}".format(cfg["bb_motormax"]),
             ";P2PP BIGBRAIN3D_MOTORPOWER_NORMAL = {}".format(cfg["bb_motormin"]),
-            ";P2PP BIGBRAIN3D_FAN_OFF_DELAY = {}".format(cfg["bb_fandelay"]),
+            ";P2PP BIGBRAIN3D_FAN_OFF_PAUSE = {}".format(cfg["bb_fandelay"]),
             ";P2PP BIGBRAIN3D_ENABLE",
             ";P2PP BIGBRAIN3D_PRIME_BLOBS = {}".format(cfg["bb_priming"]),
             ";P2PP BIGBRAIN3D_NUMBER_OF_WHACKS = {}".format(cfg["bb_whacks"])]
@@ -444,7 +447,7 @@ def on_config():
         ]
 
         if cfg["fp_autoadd"]:
-            swcode.append(";P2PP AUTOADDPURGE")
+            fpcode.append(";P2PP AUTOADDPURGE")
 
         for i in cfg["printers"]:
 
@@ -513,7 +516,7 @@ def on_config():
 
                 if cfg["accmode_p2"]:
                     create_logitem("--> P2PP Accessory Mode Config")
-                    store["start_gcode"] = basic_startcode + "\\n; ;P2PP ACCESSORYMODE_MAF"
+                    store["start_gcode"] = basic_startcode + "\\n;P2PP ACCESSORYMODE_MAF"
                     conf.writeconfig("printer", "P2PP - P2 AccMode -" + i, store)
 
                 if cfg["accmode_pplus"]:
@@ -653,7 +656,7 @@ def init_gui():
                 fil = fil[:-4]
                 form.filamentlist.addItem(fil)
                 configs["filaments"][fil] = tmpStore
-        except:
+        except (KeyError, ValueError, TypeError):
             pass
 
     conf.load_default_configs()

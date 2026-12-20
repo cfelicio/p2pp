@@ -56,6 +56,61 @@ def test_linearping_directive_emits_and_removes_correct_spelling():
     assert v.ping_length_multiplier == 1.0
 
 
+def test_config_gui_sibling_emitter_and_validation_fixes():
+    form = _make_fake_form(printerprofile="0" * 16, linearping="")
+    form.backup = types.SimpleNamespace(isChecked=lambda: True)
+    form.toolBox = mock.MagicMock()
+    form.log = mock.MagicMock()
+    form.sidewipe_enable.setChecked(True)
+    form.sw_miny.setText("50")
+    form.sw_maxy.setText("50")
+    form.sw_wipeFeedrate.setText("5000")
+    form.bb_enable.setChecked(True)
+    form.bb3d_fanoffdelay.setText("250")
+    form.fullpurge_enable.setChecked(True)
+    form.fp_autoadd.setChecked(True)
+    form.accmode_p2.setChecked(True)
+
+    written = {}
+    configs = {"printers": {"MyPrinter": {"start_gcode": "G28", "retract_before_travel": "1,1,1,1"}}, "prints": {}, "filaments": {}}
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cfile = os.path.join(tmpdir, "lastconf.conf")
+        with mock.patch.object(config_gui, "config_file", return_value=cfile), \
+             mock.patch.object(config_gui, "form", form), \
+             mock.patch.object(config_gui, "configs", configs), \
+             mock.patch.object(config_gui.conf, "writeconfig", side_effect=lambda _k, n, s: written.setdefault(n, dict(s))):
+            cfg = config_gui.get_config()
+            assert cfg["linearping"] == "350"
+            config_gui.on_config()
+
+    assert ";P2PP WIPEFEEDRATE=200" in written["P2PP - SideWipe -MyPrinter"]["start_gcode"]
+    assert ";P2PP AUTOADDPURGE" not in written["P2PP - SideWipe -MyPrinter"]["start_gcode"]
+    assert ";P2PP BIGBRAIN3D_FAN_OFF_PAUSE = 250" in written["P2PP - BB3D -MyPrinter"]["start_gcode"]
+    assert "BIGBRAIN3D_FAN_OFF_DELAY" not in written["P2PP - BB3D -MyPrinter"]["start_gcode"]
+    assert ";P2PP AUTOADDPURGE" in written["P2PP - FullPurge -MyPrinter"]["start_gcode"]
+    assert ";P2PP ACCESSORYMODE_MAF" in written["P2PP - P2 AccMode -MyPrinter"]["start_gcode"]
+    assert "; ;P2PP" not in written["P2PP - P2 AccMode -MyPrinter"]["start_gcode"]
+
+
+def test_invalid_printer_profile_aborts_without_writing():
+    form = _make_fake_form(printerprofile="bad", linearping="350")
+    form.backup = types.SimpleNamespace(isChecked=lambda: True)
+    form.toolBox = mock.MagicMock()
+    form.log = mock.MagicMock()
+    configs = {"printers": {"MyPrinter": {"start_gcode": "G28", "retract_before_travel": "1,1,1,1"}}, "prints": {}, "filaments": {}}
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cfile = os.path.join(tmpdir, "lastconf.conf")
+        with mock.patch.object(config_gui, "config_file", return_value=cfile), \
+             mock.patch.object(config_gui, "form", form), \
+             mock.patch.object(config_gui, "configs", configs), \
+             mock.patch.object(config_gui.conf, "writeconfig") as mock_write:
+            config_gui.on_config()
+            mock_write.assert_not_called()
+
+
 if __name__ == "__main__":
     test_linearping_directive_emits_and_removes_correct_spelling()
-    print("PASS: config_gui LINEARPINGLENGTH test")
+    test_config_gui_sibling_emitter_and_validation_fixes()
+    test_invalid_printer_profile_aborts_without_writing()
+    print("PASS: config_gui emitter and validation tests")
