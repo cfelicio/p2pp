@@ -17,7 +17,6 @@ import copy
 
 solidlayer = []
 emptylayer = []
-filllayer = []
 brimlayer = []
 
 PURGE_SOLID = 1
@@ -26,15 +25,8 @@ PURGE_EMPTY = 2
 current_purge_form = PURGE_SOLID
 current_purge_index = 0
 
-sequence_length_solid = 0
-sequence_length_empty = 0
-sequence_length_brim = 0
-
 last_posx = None
 last_posy = None
-
-last_brim_x = None
-last_brim_y = None
 
 # SECTION HELPERS
 
@@ -75,26 +67,6 @@ def generate_rectangle(result, x, y, w, h):
         gcode.create_command("G1 X{:.3f} Y{:.3f} E{:.4f} F%SPEED%".format(x + ew, y + ew, calculate_purge(h - 2 * ew))))
 
 
-def _purge_calculate_sequences_length():
-    global sequence_length_solid, sequence_length_empty, sequence_length_brim
-
-    sequence_length_solid = 0
-    sequence_length_empty = 0
-    sequence_length_brim = 0
-
-    for i in solidlayer:
-        if i[gcode.E] is not None:
-            sequence_length_solid += i[gcode.E]
-
-    for i in emptylayer:
-        if i[gcode.E] is not None:
-            sequence_length_empty += i[gcode.E]
-
-    for i in brimlayer:
-        if i[gcode.E] is not None:
-            sequence_length_brim += i[gcode.E]
-
-
 def _purge_create_sequence(code, pformat, x, y, w, h, step1):
     generate_front = False
 
@@ -127,11 +99,10 @@ def _purge_create_sequence(code, pformat, x, y, w, h, step1):
 
 
 def purge_create_layers(x, y, w, h):
-    global solidlayer, emptylayer, filllayer
+    global solidlayer, emptylayer
 
     solidlayer = []
     emptylayer = []
-    filllayer = []
 
     ew = v.extrusion_width
 
@@ -148,16 +119,10 @@ def purge_create_layers(x, y, w, h):
     emptylayer.append(gcode.create_command(";---- EMPTY WIPE -------"))
     generate_rectangle(emptylayer, x, y, w, h)
 
-    filllayer.append(gcode.create_command(";---- FILL LAYER -------"))
-    generate_rectangle(filllayer, x, y, w, h)
-
     _purge_create_sequence(solidlayer, "G1 X{:.3f} Y{:.3f} F%SPEED%", x, y, w, h, ew)
     _purge_create_sequence(emptylayer, "G1 Y{:.3f} X{:.3f} F%SPEED%", y, x, h, w, 2)
-    _purge_create_sequence(filllayer, "G1 Y{:.3f} X{:.3f} F%SPEED%", y, x, h, w, 15)
 
     _purge_generate_tower_brim(x, y, w, h)
-
-    _purge_calculate_sequences_length()
 
     v.purge_sequence_x = x
     v.purge_sequence_y = y
@@ -193,7 +158,7 @@ def _purge_get_nextcommand_in_sequence():
 
 
 def _purge_generate_tower_brim(x, y, w, h):
-    global brimlayer, last_brim_x, last_brim_y
+    global brimlayer
 
     ew = v.extrusion_width
     brimlayer = []
@@ -254,7 +219,7 @@ def unretract(tool, speed=-1, comment=""):
 
 
 def getwipespeed():
-    if v.purgelayer == 0 and not v.firsttowerlayerspeedup:
+    if v.purgelayer == 0:
         return min(1200, v.wipe_feedrate)
     else:
         return v.wipe_feedrate
@@ -268,8 +233,8 @@ def purge_generate_brim():
 
     # set the flag to update the post-session retraction move section
     v.retract_move = True
-    v.retract_x = last_brim_x
-    v.retract_y = last_brim_y
+    v.retract_x = None
+    v.retract_y = None
     retract(v.current_tool)
     # correct the amount of extrusion for the brim
 

@@ -11,10 +11,7 @@ from version import Version, __author__, __email__
 
 if sys.platform == "darwin":
     from setuptools import setup
-    import sysconfig
     import shutil
-    import os
-    import platform
 
     # Clean build directories if they exist
     if os.path.exists('build'):
@@ -68,17 +65,6 @@ if sys.platform == "darwin":
 
 if sys.platform.startswith('linux'):
     from setuptools import setup, find_packages
-    import configparser
-    import os
-
-    # Create a temporary config file with the correct format
-    temp_config = configparser.ConfigParser()
-    temp_config['sdist_dsc'] = {
-        'package': 'p2pp',
-        'maintainer': 'Tom Van den Eede <P2PP@pandora.be>',
-        'build_depends': 'python3-setuptools, python3-all, debhelper (>= 9)',
-        'depends': 'python3-qt5 (>= 5.15.0), python3-qtwebengine5 (>= 5.15.0)'
-    }
 
     setup(
         name="p2pp",
@@ -116,7 +102,6 @@ if sys.platform.startswith('linux'):
     )
 
 if sys.platform == "win32":
-    import sys
     import version
     from cx_Freeze import setup, Executable
 

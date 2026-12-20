@@ -683,20 +683,6 @@ Ignore warnings will close the window even if there were warnings during the pro
     ;P2PP IGNOREWARNINGS
 
 
-### Debug T-Command (OPTIONAL)
-
-
-!!! warning
-
-    Files generated this way will NOT print correctly with the Palette devices.
-
-
-Leave the T-commands untouched in the print so it can be previewed in g-code previewers while maintaining the information on the tools used.
-
-
-    ;P2PP DEBUGTCOMMAND
-
-
 ## Running P2PP
 
 

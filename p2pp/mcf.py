@@ -8,13 +8,9 @@ __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
 import os
-import sys
 import time
 import p2pp.gcode as gcode
-try:
-    import p2pp.gui as gui
-except (ImportError, ModuleNotFoundError):
-    gui = None
+import p2pp.gui as gui
 import p2pp.pings as pings
 import p2pp.purgetower as purgetower
 import p2pp.variables as v
@@ -27,62 +23,6 @@ import version
 import zipfile
 
 import p2pp.p3_upload as upload
-
-
-cli_mode = False
-
-
-def cli_log_warning(text):
-    if cli_mode:
-        print(f"WARNING: {text}", file=sys.stderr)
-    elif gui:
-        gui.log_warning(text)
-
-
-def cli_create_logitem(text, color=None, force_update=True, position=0):
-    if cli_mode:
-        print(text)
-    elif gui:
-        gui.create_logitem(text, color, force_update, position)
-
-
-def cli_progress_string(pct):
-    if cli_mode:
-        if pct % 10 == 0:
-            print(f"Progress: {pct}%")
-    elif gui:
-        gui.progress_string(pct)
-
-
-def cli_print_summary(summary):
-    if cli_mode:
-        print("=== Print Summary ===")
-        print(f"Number of splices:    {len(v.splice_extruder_position):5}")
-        print(f"Number of pings:      {len(v.ping_extruder_position):5}")
-        print(f"Total print length {v.total_material_extruded:-8.2f}mm")
-        if v.full_purge_reduction or v.tower_delta:
-            print(f"Tower Delta Range  {v.min_tower_delta:.2f}mm -  {v.max_tower_delta:.2f}mm")
-        print("Inputs/Materials used:")
-        print("-" * 22)
-        for i in range(len(v.palette_inputs_used)):
-            if v.palette_inputs_used[i]:
-                print(f"  Input {i+1}  {v.filament_type[i]} {v.filament_color_code[i]}  {v.material_extruded_per_color[i]:-8.2f}mm")
-        print()
-        for line in summary:
-            print(line[1:].strip())
-        print()
-    elif gui:
-        gui.print_summary(summary)
-
-
-def cli_setfilename(text):
-    if not cli_mode and gui:
-        gui.setfilename(text)
-
-
-def cli_close_button_enable():
-    if not cli_mode and gui:
-        gui.close_button_enable()
 
 
 # GCODE BLOCK CLASSES
@@ -164,7 +104,7 @@ def gcode_process_toolchange(new_tool):
 
         filldiff = v.minimaltotal_filament - v.total_material_extruded
         if filldiff > 0:
-            cli_log_warning("Minimum print size not met - adding {:-5.2f}.. of filament".format(filldiff))
+            gui.log_warning("Minimum print size not met - adding {:-5.2f}.. of filament".format(filldiff))
             location += filldiff
             v.material_extruded_per_color[v.current_tool] += filldiff
             v.total_material_extruded += filldiff
@@ -221,7 +161,7 @@ def gcode_process_toolchange(new_tool):
                 gcode.issue_code("G1 Z{:.3f}".format(keep_z))
 
             else:
-                cli_log_warning(gui_format.format(min_length, length, v.last_parsed_layer, v.current_tool + 1))
+                gui.log_warning(gui_format.format(min_length, length, v.last_parsed_layer, v.current_tool + 1))
                 v.filament_short[new_tool] = max(v.filament_short[new_tool],
                                                  v.min_start_splice_length - v.splice_length[-1])
 
@@ -296,7 +236,7 @@ def find_alternative_tower():
                     check_tower_update(False)
                     purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize,
                                                    v.wipe_tower_ysize)
-                    cli_create_logitem("Tower detected from ({}, {}) to ({}, {})".format(
+                    gui.create_logitem("Tower detected from ({}, {}) to ({}, {})".format(
                         v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_info_maxx, v.wipe_tower_info_maxy
                     ))
                     break
@@ -384,7 +324,7 @@ def parse_gcode_first_pass():
         line = v.input_gcode[jndex]
         jndex += 1
         if jndex == 100000:
-            cli_progress_string(4 + 46 * index // total_line_count)
+            gui.progress_string(4 + 46 * index // total_line_count)
             v.input_gcode = v.input_gcode[jndex:]
             jndex = 0
 
@@ -432,7 +372,7 @@ def parse_gcode_first_pass():
                     cur_tool = int(line[1])
                     v.set_tool = cur_tool
             except (TypeError, ValueError):
-                cli_log_warning("Unknown T-command: {}".format(line))
+                gui.log_warning("Unknown T-command: {}".format(line))
             except IndexError:   # in case there is an empty line there will be no line[0]
                 pass
 
@@ -454,13 +394,6 @@ def parse_gcode_first_pass():
             if code[gcode.Y]:
                 v.wipe_tower_info_miny = min(v.wipe_tower_info_miny, code[gcode.Y] - 4 * 2 * v.extrusion_width)
                 v.wipe_tower_info_maxy = max(v.wipe_tower_info_maxy, code[gcode.Y] + 4 * 2 * v.extrusion_width)
-
-        if v.bedtrace:
-            if (code[gcode.MOVEMENT] & (gcode.X + gcode.Y)) and v.bed is not None:
-                if code[gcode.EXTRUDE]:
-                    v.bed.line(code[gcode.X], code[gcode.Y])
-                else:
-                    v.bed.position(code[gcode.X], code[gcode.Y])
 
         # determine block separators by looking at the last full XY positioning move without extrusion
         if (code[gcode.MOVEMENT] & 3) == 3: # XY
@@ -526,7 +459,7 @@ def parse_gcode_second_pass():
             idx = 0
 
         if process_line_count % 10000 == 0:
-            cli_progress_string(50 + 50 * process_line_count // total_line_count)
+            gui.progress_string(50 + 50 * process_line_count // total_line_count)
 
         current_block_class = g[gcode.CLASS]
 
@@ -576,10 +509,9 @@ def parse_gcode_second_pass():
                 try:
                     gcode_process_toolchange(int(g[gcode.COMMAND][1:]))
                 except ValueError:
-                    cli_log_warning("Command {} cound not be processed".format(g[gcode.COMMAND]))
+                    gui.log_warning("Command {} cound not be processed".format(g[gcode.COMMAND]))
 
-                if not v.debug_leaveToolCommands:
-                    gcode.move_to_comment(g, "--P2PP-- Color Change")
+                gcode.move_to_comment(g, "--P2PP-- Color Change")
 
                 v.toolchange_processed = (current_block_class != CLS_NORMAL)
 
@@ -595,16 +527,15 @@ def parse_gcode_second_pass():
                             extruder_num = int(extruder[17:])
                         except (ValueError, IndexError):
                             extruder_num = None
-                            cli_log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
+                            gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
 
                     if extruder_num is not None:
                         gcode_process_toolchange(extruder_num)
 
-                    if not v.debug_leaveToolCommands:
-                        gcode.move_to_comment(g, "--P2PP-- Color Change")
-                        v.toolchange_processed = True
+                    gcode.move_to_comment(g, "--P2PP-- Color Change")
+                    v.toolchange_processed = True
                 else:
-                    cli_log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
+                    gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
             else:
                 if current_block_class == CLS_TOOL_UNLOAD:
                     if g[gcode.COMMAND] in ["G4", "M900", "M400"]:
@@ -948,26 +879,26 @@ def parse_gcode_second_pass():
 def config_checks():
     # CHECK BED SIZE PARAMETERS
     if v.bed_size_x == -9999 or v.bed_size_y == -9999 or v.bed_origin_x == -9999 or v.bed_origin_y == -9999:
-        cli_log_warning("Bedsize nor or incorrectly defined.")
+        gui.log_warning("Bedsize nor or incorrectly defined.")
 
     v.bed_max_x = v.bed_origin_x + v.bed_size_x
     v.bed_max_y = v.bed_origin_y + v.bed_size_y
 
     # CHECK EXTRUSION WIDTH
     if v.extrusion_width == 0:
-        cli_create_logitem("Extrusionwidth set to 0, defaulted back to 0.45")
+        gui.create_logitem("Extrusionwidth set to 0, defaulted back to 0.45")
         v.extrusion_width = 0.45
 
     if v.process_temp and v.side_wipe:
-        cli_log_warning("TEMPERATURECONTROL and SIDEWIPE / BigBrain3D are incompatible (TEMPERATURECONTROL disabled")
+        gui.log_warning("TEMPERATURECONTROL and SIDEWIPE / BigBrain3D are incompatible (TEMPERATURECONTROL disabled")
         v.process_temp = False
 
     if v.palette_plus:
         if v.palette_plus_ppm == -9:
-            cli_log_warning("P+ parameter P+PPM incorrectly set up in startup GCODE - Processing Halted")
+            gui.log_warning("P+ parameter P+PPM incorrectly set up in startup GCODE - Processing Halted")
             return -1
         if v.palette_plus_loading_offset == -9:
-            cli_log_warning("P+ parameter P+LOADINGOFFSET incorrectly set up in startup GCODE - Processing Halted")
+            gui.log_warning("P+ parameter P+LOADINGOFFSET incorrectly set up in startup GCODE - Processing Halted")
             return -1
 
     v.side_wipe = not ((v.bed_origin_x <= v.wipe_tower_posx <= v.bed_max_x) and (
@@ -975,47 +906,47 @@ def config_checks():
     v.tower_delta = v.max_tower_z_delta > 0
 
     if (v.tower_delta or v.full_purge_reduction) and v.variable_layer_warning:
-        cli_log_warning("Variable layers may cause issues with FULLPURGE / TOWER DELTA")
-        cli_log_warning("This warning could be caused by support that will print on variable layer offsets")
+        gui.log_warning("Variable layers may cause issues with FULLPURGE / TOWER DELTA")
+        gui.log_warning("This warning could be caused by support that will print on variable layer offsets")
 
     # sidewipe option compatibility test
     if v.side_wipe:
 
         if v.full_purge_reduction:
-            cli_log_warning("FULLURGEREDUCTION is incompatible with SIDEWIPE, parameter ignored")
+            gui.log_warning("FULLURGEREDUCTION is incompatible with SIDEWIPE, parameter ignored")
             v.full_purge_reduction = False
 
         if v.skirts:
             if v.ps_version >= "2.2":
-                cli_log_warning("SIDEWIPE and SKIRTS are NOT compatible in PS2.2 or later")
+                gui.log_warning("SIDEWIPE and SKIRTS are NOT compatible in PS2.2 or later")
 
         if v.wipe_remove_sparse_layers:
-            cli_log_warning("SIDE WIPE mode not compatible with sparse wipe tower in PS - Processing Halted")
+            gui.log_warning("SIDE WIPE mode not compatible with sparse wipe tower in PS - Processing Halted")
             return -1
 
-        cli_create_logitem("Side wipe activated", "blue")
+        gui.create_logitem("Side wipe activated", "blue")
 
     # fullpurge option compatibility test
     if v.full_purge_reduction:
 
         if v.skirts:
-            cli_log_warning("FULLPURGE and SKIRTS are NOT compatible.  Overlaps may occur")
+            gui.log_warning("FULLPURGE and SKIRTS are NOT compatible.  Overlaps may occur")
 
         if v.tower_delta:
-            cli_log_warning("FULLPURGEREDUCTION is incompatible with TOWERDELTA")
+            gui.log_warning("FULLPURGEREDUCTION is incompatible with TOWERDELTA")
             v.tower_delta = False
-        cli_create_logitem("FULLPURGEREDUCTION activated", "blue")
+        gui.create_logitem("FULLPURGEREDUCTION activated", "blue")
 
     # auto add splice length only works with full purge reeduction / sidewipe
     if v.autoaddsplice and (v.full_purge_reduction or (v.side_wipe and not v.bigbrain3d_matrix_blobs)):
-        cli_create_logitem("Automatic Splice length increase activated", "blue")
+        gui.create_logitem("Automatic Splice length increase activated", "blue")
 
     elif v.autoaddsplice:
-        cli_create_logitem("Automatic Splice length increase NOT activated due to incompatible mode", "red")
+        gui.create_logitem("Automatic Splice length increase NOT activated due to incompatible mode", "red")
         gui.create_logitem("Automatic Splice length increase works with Full purge reduction and side wipe only", "red")
 
     if v.last_parsed_layer == -1:
-        cli_log_warning("P2PP Layer Configuration is missing!! — continuing without layer optimization")
+        gui.log_warning("P2PP Layer Configuration is missing!! — continuing without layer optimization")
 
     skippable = optimize_tower_skip(int(v.max_tower_z_delta / v.layer_height))
     if v.tower_delta:
@@ -1033,13 +964,7 @@ def config_checks():
 # Section Main
 
 def p2pp_process_file_cli(input_file, output_file):
-    """Headless CLI entry point — no GUI, no QApplication, no event loop.
-
-    Sets cli_mode=True so all cli_* helper functions log to stdout instead of
-    calling gui methods. The processing pipeline is identical to GUI mode.
-    """
-    global cli_mode
-    cli_mode = True
+    """Headless CLI entry point — expects `p2pp.headless` installed as `p2pp.gui`."""
     return p2pp_process_file(input_file, output_file)
 
 
@@ -1152,8 +1077,6 @@ def p2pp_process_file(input_file, output_file):
             opf.write(line.encode('utf8'))
         opf.write(
             ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-        if v.generate_M0:
-            header.append("M0\n")
         opf.write("T0\n".encode('utf8'))
     else:
         opf.write(

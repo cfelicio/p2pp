@@ -95,8 +95,11 @@ def _run_with_env(output_name, host):
             if host is None:
                 os.environ.pop("SLIC3R_PP_HOST", None)
             with mock.patch.object(p2pp.headless, "log_warning") as mock_warn:
-                mcf.p2pp_process_file(in_path, out_path)
-                return [call.args[0] for call in mock_warn.call_args_list]
+                try:
+                    mcf.p2pp_process_file(in_path, out_path)
+                    return [call.args[0] for call in mock_warn.call_args_list]
+                finally:
+                    _reset_state()
 
 
 def test_p3_output_name_warnings_reach_gui_log_warning():

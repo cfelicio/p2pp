@@ -17,8 +17,6 @@ import p2pp.colornames as colornames
 import p2pp.uifiles as uifiles
 import version
 import sys
-import os
-import traceback
 
 last_pct = -10
 

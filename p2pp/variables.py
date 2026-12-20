@@ -89,7 +89,6 @@ sidewipe_miny = 25  # type: float
 sidewipe_maxy = 175  # type: float
 wipe_feedrate = 5000  # type: int
 addzop = 0.0
-sidewipe_delay_zreturn = False  # type: bool
 toolchange_start = False
 toolchange_processed = False
 enterpurge = False
@@ -189,14 +188,9 @@ upgradeprocess = None
 full_purge_reduction = False
 full_purge_return_z = False
 purge_first_empty = True
-firsttowerlayerspeedup = False
 purgelayer = 0
 
 parsed_gcode = []
-_obsolete_gcodeclass = []
-_obsolete_linetool = []
-_obsolete_parsecomment = []
-_obsolete_layernumber = []
 lasthopup = 0
 create_tower_entry = False
 acc_ping_left = 0.0
@@ -280,8 +274,6 @@ wipe_remove_sparse_layers = False
 ps_version = "No version info detected"
 orcaslicer_version = "Not detected"
 
-debug_leaveToolCommands = False
-
 synced_support = True
 support_material = False
 
@@ -330,10 +322,6 @@ filament_count = 4
 # manual swap
 manual_filament_swap = False
 z_maxheight = -1
-
-# bed projection
-bed = None
-bedtrace = False
 
 #klipper support
 klipper = False

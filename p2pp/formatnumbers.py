@@ -29,19 +29,3 @@ def hexify_float(f):
     # hexify_float: Converts a 32-bit floating point number into the specific notation used by Mosaic
     _number = (hex(struct.unpack('<I', struct.pack('<f', f))[0]))[2:]
     return "D{:0>8}".format(_number)
-
-
-def hours(sec):
-    return int(sec / 3600)
-
-
-def minutes(sec):
-    return int((sec % 3600) / 60)
-
-
-def seconds(sec):
-    return int(sec % 60)
-
-
-def comment_out(line):
-    return "; -- P2PP removed" + line

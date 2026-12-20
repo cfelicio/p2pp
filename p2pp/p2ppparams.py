@@ -443,10 +443,6 @@ def check_config_parameters(keyword, value):
         v.addzop = floatparameter(value)
         gui.create_logitem("Side Wipe ZHOP of {:3.2f}mm".format(v.addzop))
 
-    # maybe removed??
-    if keyword == "SIDEWIPEZHOP_SKIPRETURN":
-        v.sidewipe_delay_zreturn = True
-
     # set the highest top speed for purging
     if keyword == "PURGETOPSPEED":
         v.purgetopspeed = int(floatparameter(value))
@@ -503,10 +499,6 @@ def check_config_parameters(keyword, value):
             v.full_purge_reduction = False
         return
 
-    if keyword == "FIRSTTOWERLAYERSPEEDUP":
-        v.firsttowerlayerspeedup = True
-        return
-
     # chech the version of P2PP on startup (requires an internet connection)
     if keyword == "CHECKVERSION":
         import p2pp.checkversion as cv
@@ -544,10 +536,4 @@ def check_config_parameters(keyword, value):
     if keyword == "ABSOLUTEEXTRUDER":
         v.absolute_extruder = True
         gui.create_logitem("Convert to absolute extrusion parameters")
-        return
-
-    # unused !!! to be removed.
-    if keyword == "DEBUGTCOMMAND":
-        v.debug_leaveToolCommands = True
-        gui.log_warning("DEBUGTCOMMAND ACTIVE - File will not print correctly!!")
         return

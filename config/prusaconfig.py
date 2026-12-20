@@ -10,9 +10,6 @@ import os
 import configparser
 import config.config_gui as conf
 
-configs_printers = {}
-configs_prints = {}
-configs_filaments = {}
 default_store = {}
 
 
@@ -168,10 +165,6 @@ def writeconfig(tpe, inifile, outstore):
 
     except (IOError, KeyError):
         conf.create_logitem("error writing config file {}".format(inifile), "red")
-
-
-def setstatus(str):
-    conf.form.statusBar.showMessage(str)
 
 
 def omega_inspect(file):

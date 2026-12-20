@@ -7,10 +7,9 @@ and never start a QApplication / event loop.
 import re
 import sys
 import traceback
-from unittest import mock
 
-form = mock.MagicMock()
-window = mock.MagicMock()
+form = None
+window = None
 
 
 class _App:

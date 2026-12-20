@@ -150,10 +150,7 @@ def create_sidewipe_bb3d(length):
             keep_ypos = (v.bed_max_y - v.bed_origin_y) / 2
 
         issue_code("\nG1 X{:.3f} Y{:.3f} F8640".format(keep_xpos, keep_ypos))
-        if not v.sidewipe_delay_zreturn:
-            issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))
-        else:
-            issue_code("\n; G1 Z{:.4f} F8640  ; P2PP - Deferred return to Z_height".format(v.current_position_z))
+        issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))
 
     resetfanspeed()
     v.processed_gcode.append("\nM907 X{}           ; reset motor power".format(v.bigbrain3d_motorpower_normal))
@@ -296,10 +293,7 @@ def create_sidewipe_blobster(length):
             keep_ypos = (v.bed_max_y - v.bed_origin_y) / 2
 
         issue_code("\nG1 X{:.3f} Y{:.3f} F8640".format(keep_xpos, keep_ypos))
-        if not v.sidewipe_delay_zreturn:
-            issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))
-        else:
-            issue_code("\n; G1 Z{:.4f} F8640  ; P2PP - Deferred return to Z_height".format(v.current_position_z))
+        issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))
 
     resetfanspeed()
     issue_code("\n;-------------------------------\n", True)

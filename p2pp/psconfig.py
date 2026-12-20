@@ -15,41 +15,6 @@ import p2pp.variables as v
 import p2pp.p2ppparams as parameters
 
 
-# SECTION OBSOLETE HELPERS
-
-def gcode_remove_params(gcode, params):
-    removed = False
-    result = ''
-    rempar = ''
-    p = gcode.split(' ')
-    for s in p:
-        if s == '':
-            continue
-        if not s[0] in params:
-            result += s + ' '
-        else:
-            rempar = rempar + s + ' '
-            removed = True
-
-    result.strip(' ')
-    rempar.strip(' ')
-    if len(result) < 4:
-        return ';--- P2PP Removed [Removed Parms] - ' + gcode
-
-    if removed:
-        return result + ";--- P2PP Removed [Removed Parms] - " + rempar
-    else:
-        return result
-
-
-def get_gcode_parameter(gcode, parameter, default=None):
-    fields = gcode.split()
-    for parm in fields:
-        if parm[0] == parameter:
-            return float(parm[1:])
-    return default
-
-
 # SECTION HELPERS
 
 def split_csv_strings(s):

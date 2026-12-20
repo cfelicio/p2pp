@@ -571,15 +571,6 @@ def generate_palette():
     return json.dumps(palette, indent=2)
 
 
-def generate_print_algo_table():
-    information_table = ""
-    try:
-        pass
-    except (KeyError, IndexError):
-        pass
-
-    return information_table
-
 def header_generate_omega_palette3(job_name):
     if v.palette3 and len(v.splice_extruder_position) < 2:
         try:

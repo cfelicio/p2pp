@@ -6,7 +6,6 @@ __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
 from PyQt5.QtWidgets import QPushButton
-from PyQt5 import QtCore
 import config.prusaconfig as prusaconfig
 import sys
 
