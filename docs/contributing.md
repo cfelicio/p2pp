@@ -38,7 +38,7 @@ If you are not sure which tests to run, open the PR anyway and call that out exp
 When your branch is ready:
 
 1. Push your branch to your fork.
-2. Open a PR to `vhspace/p2pp:master`.
+2. Open a PR to `cfelicio/p2pp:master`.
 3. In the PR description, include:
    - What changed and why.
    - Screenshots/logs for UI or output changes (if applicable).
