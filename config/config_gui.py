@@ -35,14 +35,21 @@ def create_logitem(text, color="#000000"):
     form.log.append(word)
 
 
+def config_dir(platform_name=None, environ=None, home=None):
+    platform_name = sys.platform if platform_name is None else platform_name
+    environ = os.environ if environ is None else environ
+    home = os.path.expanduser("~") if home is None else home
+    if platform_name == "darwin":
+        return os.path.join(home, "Library", "Application Support", "P2PP")
+    if platform_name == "win32":
+        base = environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        return os.path.join(base, "P2PP")
+    xdg = environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    return os.path.join(xdg, "p2pp")
+
+
 def config_file():
-    cfile = "lastconf.conf"
-
-    if sys.platform != 'darwin':
-        if len(os.path.dirname(sys.argv[0])) > 0:
-            cfile = "{}\\p2ppconf.ui".format(os.path.dirname(sys.argv[0]))
-
-    return cfile
+    return os.path.join(config_dir(), "lastconf.conf")
 
 
 def set_config():
@@ -273,9 +280,12 @@ def get_config():
 
     try:
         cfile = config_file()
-        with open(cfile, "w") as f:
+        parent = os.path.dirname(cfile)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(cfile, "w", encoding="utf-8") as f:
             json.dump(cfg, f)
-    except IOError:
+    except OSError:
         pass
 
     return cfg

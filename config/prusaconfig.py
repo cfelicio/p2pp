@@ -26,34 +26,38 @@ printer_extend_parameters_semicolon = ["extruder_colour"]
 
 
 def addtopath(path, addition):
-    if sys.platform == 'darwin':
-        return path+"/"+addition
+    return os.path.join(path, addition)
+
+
+def folder(suffix=None, platform_name=None, environ=None, home=None):
+    platform_name = sys.platform if platform_name is None else platform_name
+    environ = os.environ if environ is None else environ
+    home = os.path.expanduser("~") if home is None else home
+    if platform_name == "darwin":
+        _folder = os.path.join(home, "Library", "Application Support", "PrusaSlicer")
+    elif platform_name == "win32":
+        base = environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        _folder = os.path.join(base, "PrusaSlicer")
     else:
-        return path + "\\" + addition
-
-
-def folder(suffix=None):
-    if sys.platform == 'darwin':
-        _folder = os.path.expanduser('~/Library/Application Support/PrusaSlicer')
-        if suffix is not None:
-            _folder = _folder + "/" + suffix
-    else:
-        _folder = os.path.expanduser('~\\AppData\\Roaming\\PrusaSlicer')
-        if suffix is not None:
-            _folder = _folder + "\\" + suffix
-
+        xdg = environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        _folder = os.path.join(xdg, "PrusaSlicer")
+    if suffix is not None:
+        return os.path.join(_folder, suffix)
     return _folder
 
 
 def scriptname():
     if sys.platform == 'darwin':
         return "open -W -a P2PP.app --args"
-    else:
+    if sys.platform == 'win32':
         return "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]).replace(" ", "! "))
+    return os.path.join(os.path.dirname(sys.argv[0]), "p2pp").replace(" ", "! ")
 
 
 def get_configs(type_=None):
     mypath = folder(type_)
+    if not os.path.isdir(mypath):
+        return []
     return [f for f in os.listdir(mypath) if os.path.isfile(os.path.join(mypath, f))]
 
 
