@@ -300,7 +300,7 @@ classes = {
 
 }
 
-regex_p2pp = re.compile("^;\s*P2PP\s+([^=]+)=?(.*)$")
+regex_p2pp = re.compile(r"^;\s*P2PP\s+([^=]+)=?(.*)$")
 
 # conversion to absolute extruder:
 

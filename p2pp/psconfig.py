@@ -13,6 +13,7 @@ import re
 import p2pp.gui as gui
 import p2pp.variables as v
 import p2pp.p2ppparams as parameters
+from packaging import version as semver_version
 
 
 # SECTION HELPERS
@@ -51,7 +52,7 @@ def filament_volume_to_length(x):
 # SECTION BEDSIZE
 
 def get_bedshape(line):
-    bedshape = re.compile("([+-]?\d+(\.\d*)?|\.\d+)")
+    bedshape = re.compile(r"([+-]?\d+(\.\d*)?|\.\d+)")
     coords = bedshape.findall(line)
     if len(coords) >= 8:
         x_coords = []
@@ -134,8 +135,8 @@ def parse_config_parameters():
                 s2 = s1[0].split(" ")
                 v.ps_version = s2[-1]
                 gui.create_logitem("File was created with PS version:{}".format(v.ps_version))
-                if v.ps_version < "2.2":
-                    gui.create_logitem("<b>This version of P2PP is optimized to work with PS2.2 and higher!<b>")
+                if semver_version.parse(v.ps_version) < semver_version.parse("2.2"):
+                    gui.create_logitem("<b>This version of P2PP is optimized to work with PS2.2 and higher!</b>")
             except (ValueError, IndexError):
                 pass
             continue
@@ -256,7 +257,7 @@ def parse_config_parameters():
                     v.extrusion_width = float(gcode_line[parameter_start + 1:].strip())
 
                 v.tx_offset = 2 + 4 * v.extrusion_width
-                v.yy_offset = 2 + 8 * v.extrusion_width
+                v.ty_offset = 2 + 8 * v.extrusion_width
             continue
 
         if gcode_line.startswith("; infill_speed") or gcode_line.startswith("; internal_solid_infill_speed"):
@@ -308,16 +309,19 @@ def parse_config_parameters():
 
         if gcode_line.startswith("; start_filament_gcode ") or gcode_line.startswith("; filament_start_gcode "):
             parameter_start = gcode_line.find("=")
-            gcode_value = gcode_line[parameter_start + 2:].strip()
-            fields = split_csv_strings(gcode_value)
-            for i in range(len(fields)):
-                lines = fields[0].split("\\n")
-                for line in lines:
-                    if line.startswith(";P2PP PROFILETYPEOVERRIDE="):
-                        value = line[26:]
-                        v.filament_type[i] = value
-                        v.used_filament_types.append(v.filament_type[i])
-                        v.used_filament_types = list(dict.fromkeys(v.used_filament_types))
+            if parameter_start != -1:
+                raw_value = gcode_line[parameter_start + 1:].strip()
+                quoted_fields = re.findall(r'"([^"]*)"', raw_value)
+                fields = quoted_fields if quoted_fields else [raw_value]
+                for i, field in enumerate(fields):
+                    if i >= len(v.filament_type):
+                        break
+                    for line in field.split("\\n"):
+                        if line.startswith(";P2PP PROFILETYPEOVERRIDE="):
+                            value = line[len(";P2PP PROFILETYPEOVERRIDE="):].strip()
+                            v.filament_type[i] = value
+                            v.used_filament_types.append(value)
+                            v.used_filament_types = list(dict.fromkeys(v.used_filament_types))
             continue
 
         # start_gcode -> prusaslicer, machine_start_gcode -> bambu/orcaslicer
@@ -429,9 +433,7 @@ def parse_config_parameters():
 
             v.max_wipe = max(wiping_info)
             v.bigbrain3d_matrix_blobs = v.max_wipe < 20
-            if not v.bigbrain3d_matrix_blobs:
-                map(filament_volume_to_length,wiping_info)
-            else:
+            if v.bigbrain3d_matrix_blobs:
                 gui.create_emptyline()
                 gui.create_logitem("BigBrain3D BLOB transitions detected")
                 color_table_size = int(math.sqrt(len(wiping_info)))
