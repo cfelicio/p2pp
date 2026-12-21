@@ -147,6 +147,15 @@ def test_p3_metafile_splice_count_mismatch():
         lint_p3_metafile(json.dumps(REAL_P3_META), json.dumps(bad_palette)))
 
 
+def test_single_color_without_transitions_needs_no_o32():
+    text = (
+        "O21 D0014\nO22 D0123456789abcdef\nO23 D0001\nO24 D0000\n"
+        "O25 D1FF0000RedPLA D0 D0 D0\nO26 D0001\nO27 D0000\nO28 D0000\nO29 D0000\n"
+        "O30 D0 D43566666\nO1 Dsingle D000000d6\n"
+    )
+    assert lint_gcode(text) == []
+
+
 def test_mcfx_zip_archive_is_clean():
     fd, path = tempfile.mkstemp(suffix=".mcfx")
     os.close(fd)

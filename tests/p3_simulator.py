@@ -43,11 +43,19 @@ def _reject(code, message):
 
 
 def decode_float(operand):
-    """Decode a hexify_float operand ("D" + 8 hex digits) to millimetres."""
+    """Decode a hexify_float operand ("D" + 8 big-endian IEEE-754 hex digits) to mm."""
     match = HEX_LONG.match(operand)
     if not match:
         return None
-    return struct.unpack("<f", bytes.fromhex(match.group(1)))[0]
+    return struct.unpack(">f", bytes.fromhex(match.group(1)))[0]
+
+
+def decode_long(operand):
+    """Decode a hexify_long operand ("D" + 8 hex digits) to an integer (mm)."""
+    match = HEX_LONG.match(operand)
+    if not match:
+        return None
+    return int(match.group(1), 16)
 
 
 def decode_short(operand):
@@ -143,7 +151,7 @@ def simulate(text, min_splice=70.0, min_first_splice=100.0,
                 pings.append(value)
 
         elif code == "O1":
-            terminator = decode_float(operands[1]) if len(operands) > 1 else None
+            terminator = decode_long(operands[1]) if len(operands) > 1 else None
             if terminator is None:
                 rejects.append(_reject("040", "O1 has a malformed total length"))
 
@@ -177,7 +185,7 @@ def simulate(text, min_splice=70.0, min_first_splice=100.0,
                                                ping_length)))
         previous = position
 
-    if splices and not algo_count:
+    if len(splices) > 1 and not algo_count:
         rejects.append(_reject("013", "job has splices but declares no O32 splice "
                                       "algorithm; the device cannot splice"))
     if terminator is None and splices:

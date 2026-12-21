@@ -122,7 +122,7 @@ def lint_gcode(text):
     if declared_pings is not None and pings and declared_pings != len(pings):
         findings.append(_finding("022", "O27 declares {} pings but {} O31 lines present"
                                  .format(declared_pings, len(pings))))
-    if declared_splices and not algos:
+    if declared_splices is not None and declared_splices > 1 and not algos:
         findings.append(_finding("023", "splices present but no O32 splice algorithm defined"))
 
     # --- splice records ---------------------------------------------------

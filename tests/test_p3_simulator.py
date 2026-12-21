@@ -47,8 +47,13 @@ REAL_P3_PALETTE = {
 
 
 def hexify_float(value):
-    """Mirror of p2pp/formatnumbers.py:hexify_float."""
-    return "D" + struct.pack("<f", value).hex()
+    """Mirror of p2pp/formatnumbers.py:hexify_float (big-endian hex of float32 bits)."""
+    return "D" + "{:08x}".format(struct.unpack("<I", struct.pack("<f", value))[0])
+
+
+def hexify_long(value):
+    """Mirror of p2pp/formatnumbers.py:hexify_long."""
+    return "D" + "{:08x}".format(int(value))
 
 
 def job(splices=((0, 150.0), (1, 400.0), (0, 700.0)), pings=(350.0, 700.0),
@@ -70,13 +75,18 @@ def job(splices=((0, 150.0), (1, 400.0), (0, 700.0)), pings=(350.0, 700.0),
     for _ in range(algos):
         lines.append("O32 D0 D0 D0000")
     if total is not None:
-        lines.append("O1 D0 {}".format(hexify_float(total)))
+        lines.append("O1 D0 {}".format(hexify_long(int(total + 0.5))))
     return "\n".join(lines) + "\n"
 
 
 class TestDecoding(unittest.TestCase):
     def test_decode_float_roundtrip(self):
         self.assertAlmostEqual(decode_float(hexify_float(123.5)), 123.5, places=3)
+
+    def test_decode_float_matches_formatnumbers_wire_pattern(self):
+        # Known p2pp.formatnumbers.hexify_float(163.7) output from golden baseline.
+        self.assertAlmostEqual(decode_float("D4323b333"), 163.7, places=2)
+        self.assertAlmostEqual(decode_float("D44668000"), 922.0, places=2)
 
     def test_decode_float_rejects_garbage(self):
         self.assertIsNone(decode_float("Dzz"))
