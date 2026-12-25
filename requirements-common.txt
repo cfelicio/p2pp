@@ -1,4 +1,6 @@
-PyQt5>=5.15.0
+# PyQt5 5.15.12 regresses embedded qt.conf plugin discovery on Linux (xcb not found)
+# and macOS (py2app qt5 recipe receives a nonexistent plugins path).
+PyQt5>=5.15.0,<5.15.12
 PyQtWebEngine>=5.15.0
 requests>=2.31.0
 requests-toolbelt>=1.0.0

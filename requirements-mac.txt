@@ -1,6 +1,4 @@
 setuptools==84.2.1
-# PyQt5 5.15.12 causes py2app's qt5 recipe to pass a nonexistent repo-root plugins path.
-PyQt5>=5.15.0,<5.15.12
 packaging>=24.0
 macholib>=1.16.2
 modulegraph>=0.19.6

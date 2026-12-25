@@ -79,7 +79,7 @@ if sys.platform.startswith('linux'):
             '': ['version.py']
         },
         install_requires=[
-            'PyQt5>=5.15.0',
+            'PyQt5>=5.15.0,<5.15.12',
             'PyQtWebEngine>=5.15.0',
             'requests>=2.31.0',
             'requests-toolbelt>=1.0.0',
