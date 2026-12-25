@@ -1079,8 +1079,7 @@ def p2pp_process_file(input_file, output_file):
     # write the output file
     ######################
 
-    path, _ = os.path.split(output_file)
-    stage_parent = path or None
+    stage_parent = os.path.dirname(os.path.abspath(output_file))
 
     with tempfile.TemporaryDirectory(prefix="p2pp_p3_", dir=stage_parent) as stage_dir:
         if v.palette3 and not v.accessory_mode:
@@ -1137,7 +1136,7 @@ def p2pp_process_file(input_file, output_file):
                 maffile = maffile.replace(".gcode", "")
                 maffile = maffile.replace(".mcfx", "")
                 gui.create_logitem("Generating PALETTE MAFX file: " + maffile)
-                archive_dir = os.path.dirname(maffile) or None
+                archive_dir = os.path.dirname(os.path.abspath(maffile))
                 fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=archive_dir)
                 os.close(fd)
                 try:

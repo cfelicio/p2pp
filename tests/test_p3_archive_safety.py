@@ -5,8 +5,11 @@ import os
 import subprocess
 import sys
 import tempfile
+import unittest.mock as mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from lint_gcode import lint_file  # noqa: E402
@@ -28,6 +31,11 @@ M104 S0
 ; nozzle_diameter = 0.4,0.4
 ; start_gcode = "G28\\n;P2PP PALETTE3\\n;P2PP PRINTERPROFILE=0123456789abcdef0123456789abcdef\\n;P2PP MATERIAL_DEFAULT_0_0_0\\nM107"
 """
+
+P3_ACCESSORY_GCODE = P3_GCODE.replace(
+    ";P2PP PALETTE3\\n",
+    ";P2PP PALETTE3\\n;P2PP ACCESSORYMODE_MAFX\\n",
+)
 
 
 def _run_cli(in_path, out_path):
@@ -76,6 +84,62 @@ def test_sentinels_survive_and_parallel_p3_exports_pass_validators():
         assert set(os.listdir(tmpdir)) == set(sentinels) | {"job.gcode", "one.mcfx", "two.mcfx"}
 
 
+def test_bare_relative_output_stages_in_target_dir_not_system_temp():
+    """Bare relative .mcfx/.mafx paths must stage in CWD, never dir=None (AUD-037)."""
+    os.environ["P2PP_HEADLESS"] = "1"
+    import p2pp.headless
+
+    sys.modules["p2pp.gui"] = p2pp.headless
+    import p2pp.mcf as mcf
+    import p2pp.variables as v
+
+    real_tempdir = tempfile.TemporaryDirectory
+    real_mkstemp = tempfile.mkstemp
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        expected_dir = os.path.abspath(tmpdir)
+        mcfx_in = os.path.join(tmpdir, "job.gcode")
+        mafx_in = os.path.join(tmpdir, "acc.gcode")
+        with open(mcfx_in, "w", encoding="utf-8") as fh:
+            fh.write(P3_GCODE)
+        with open(mafx_in, "w", encoding="utf-8") as fh:
+            fh.write(P3_ACCESSORY_GCODE)
+
+        recorded_dirs = []
+
+        def spy_tempdir(*args, **kwargs):
+            recorded_dirs.append(kwargs.get("dir"))
+            return real_tempdir(*args, **kwargs)
+
+        def spy_mkstemp(*args, **kwargs):
+            recorded_dirs.append(kwargs.get("dir"))
+            return real_mkstemp(*args, **kwargs)
+
+        prev_cwd = os.getcwd()
+        try:
+            os.chdir(tmpdir)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("SLIC3R_PP_OUTPUT_NAME", None)
+                os.environ.pop("SLIC3R_PP_HOST", None)
+                with mock.patch.object(mcf.tempfile, "TemporaryDirectory", side_effect=spy_tempdir), \
+                     mock.patch.object(mcf.tempfile, "mkstemp", side_effect=spy_mkstemp):
+                    mcf.p2pp_process_file(mcfx_in, "bare_job.mcfx")
+                    mcf.p2pp_process_file(mafx_in, "bare_acc.gcode")
+            assert lint_file(os.path.join(tmpdir, "bare_job.mcfx")) == []
+            assert simulate_file(os.path.join(tmpdir, "bare_job.mcfx")) == []
+            assert lint_file(os.path.join(tmpdir, "bare_acc.mafx")) == []
+            assert simulate_file(os.path.join(tmpdir, "bare_acc.mafx")) == []
+        finally:
+            os.chdir(prev_cwd)
+            v.reset_run_state()
+
+        assert recorded_dirs, "Expected TemporaryDirectory/mkstemp calls"
+        assert all(d == expected_dir for d in recorded_dirs), (
+            f"Expected all staging dirs to equal {expected_dir!r}, got {recorded_dirs!r}"
+        )
+
+
 if __name__ == "__main__":
     test_sentinels_survive_and_parallel_p3_exports_pass_validators()
+    test_bare_relative_output_stages_in_target_dir_not_system_temp()
     print("PASS: P3 archive staging safety test")
