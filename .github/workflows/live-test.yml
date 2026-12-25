@@ -134,7 +134,7 @@ jobs:
           "
           QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 python3 -u -X faulthandler -c "
           import hashlib, os, tempfile
-          from PyQt5 import uic
+          from PyQt5 import QtWebEngineWidgets, uic
           from PyQt5.QtWidgets import QApplication
           import config.config_gui as cfg_gui
           import p2pp.uifiles as uifiles
