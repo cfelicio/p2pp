@@ -123,14 +123,16 @@ jobs:
           python3 tests/lint_gcode.py /tmp/p2pp-installed-smoke.gcode
           python3 tests/p3_simulator.py --min-splice 70 --min-first-splice 100 --ping-length 350 /tmp/p2pp-installed-smoke.gcode
           rm -f /tmp/p2pp-installed-smoke.gcode
-          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -c "
+          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -u -X faulthandler -c "
           import p2pp.gui as gui
           assert gui.app is not None and gui.window is not None
           gui.window.close()
+          gui.app.processEvents()
+          del gui.form, gui.window
           gui.app.quit()
           print('OK: main Qt GUI smoke passed')
           "
-          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -c "
+          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -u -X faulthandler -c "
           import hashlib, os, tempfile
           from PyQt5 import uic
           from PyQt5.QtWidgets import QApplication
@@ -150,11 +152,13 @@ jobs:
               cpath = cfg_gui.config_file()
               assert cpath.startswith(xdg) and os.path.isfile(cpath), cpath
               win.close()
+              del cfg_gui.form, form, win
           for ui in ('p2pp.ui', 'p2ppconf.ui', 'SendError.ui', 'p3browser.ui'):
               form_cls, win_cls = uic.loadUiType(ui)
               assert form_cls is not None and win_cls is not None
           ui_after = hashlib.sha256(open('p2ppconf.ui', 'rb').read()).hexdigest()
           assert ui_before == ui_after
+          app.processEvents()
           app.quit()
           print('OK: configurator Qt GUI smoke passed')
           "
