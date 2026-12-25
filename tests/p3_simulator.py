@@ -190,7 +190,7 @@ def simulate(text, min_splice=70.0, min_first_splice=100.0,
                                       "algorithm; the device cannot splice"))
     if terminator is None and splices:
         rejects.append(_reject("041", "missing O1 job terminator"))
-    elif terminator is not None and splices and terminator < splices[-1]:
+    elif terminator is not None and splices and terminator + 0.5 < splices[-1]:
         rejects.append(_reject("042", "O1 total length {:.2f}mm is shorter than the "
                                       "last splice at {:.2f}mm"
                                .format(terminator, splices[-1])))

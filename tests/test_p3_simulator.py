@@ -135,6 +135,15 @@ class TestAcceptance(unittest.TestCase):
         rejects = simulate(job(total=500.0))
         self.assertTrue(any("042" in r for r in rejects))
 
+    def test_fractional_last_splice_rounded_o1_accepted(self):
+        # omega.py encodes O1 as int(last_splice + 0.5), so 700.4 rounds to 700.
+        self.assertEqual(
+            simulate(job(splices=((0, 150.0), (1, 400.0), (0, 700.4)), total=700.4)),
+            [],
+        )
+        rejects = simulate(job(splices=((0, 150.0), (1, 400.0), (0, 700.4)), total=699.0))
+        self.assertTrue(any("042" in r for r in rejects))
+
     def test_no_splice_algorithm_rejected(self):
         rejects = simulate(job(algos=0))
         self.assertTrue(any("013" in r for r in rejects))
