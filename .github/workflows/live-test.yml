@@ -54,9 +54,33 @@ jobs:
       - name: Run mypy (informational)
         continue-on-error: true
         run: python3 -m mypy --explicit-package-bases --ignore-missing-imports p2pp config
-      - name: Run pip-audit on requirements-common.txt (informational until M3)
-        continue-on-error: true
+      - name: Run pip-audit on requirements-common.txt
         run: python3 -m pip_audit -r requirements-common.txt
+
+  dependency-audit:
+    name: Native OS dependency audit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            requirements: requirements-linux.txt
+          - os: windows-latest
+            requirements: requirements-win.txt
+          - os: macos-15
+            requirements: requirements-mac.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit==2.10.1
+      - name: Run pip-audit on ${{ matrix.requirements }}
+        run: python -m pip_audit -r ${{ matrix.requirements }}
 
   # Fast pipeline: slice → p2pp → lint (no P3 firmware, ~2 min)
   e2e-slice:
@@ -78,7 +102,7 @@ jobs:
             xvfb libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0
           python3 -m pip install --upgrade pip
-          pip install -r requirements-common.txt -r requirements-linux.txt
+          pip install -r requirements-common.txt -r requirements-linux.txt pytest
 
       - name: Run parser, P3 warning, golden, and full pytest suite
         run: |
