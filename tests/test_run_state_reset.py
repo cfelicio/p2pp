@@ -15,6 +15,7 @@ sys.modules["p2pp.gui"] = p2pp.headless
 
 import p2pp.mcf as mcf  # noqa: E402
 import p2pp.variables as v  # noqa: E402
+import version  # noqa: E402
 from tests.test_golden_regression import normalize_output  # noqa: E402
 
 
@@ -29,9 +30,18 @@ def test_sequential_in_process_runs_match_identically():
         second_warnings = list(v.process_warnings)
 
         with open(out1, "r", encoding="utf-8") as fh:
-            text1 = normalize_output(fh.read())
+            raw1 = fh.read()
         with open(out2, "r", encoding="utf-8") as fh:
-            text2 = normalize_output(fh.read())
+            raw2 = fh.read()
+
+        expected_banner = f";Generated with P2PP version {version.Version}"
+        assert expected_banner in raw1, f"Missing version banner in run1: {expected_banner}"
+        assert expected_banner in raw2, f"Missing version banner in run2: {expected_banner}"
+        assert ";Generated with P2PP version 0.0.0" not in raw1
+        assert ";Generated with P2PP version 0.0.0" not in raw2
+
+        text1 = normalize_output(raw1)
+        text2 = normalize_output(raw2)
 
         assert text1 == text2, "Second in-process run differed from first"
         assert first_warnings == second_warnings
