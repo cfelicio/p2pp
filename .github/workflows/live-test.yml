@@ -113,7 +113,7 @@ jobs:
           python3 -m tests.test_golden_regression
           python3 -m pytest -p no:cacheprovider -q tests
 
-      - name: Install package and verify CLI & Xvfb Qt GUI smoke
+      - name: Install package and verify CLI & offscreen Qt GUI smoke
         run: |
           pyrcc5 -o image_rc.py image.qrc
           python3 -m pip install --no-build-isolation .
@@ -123,7 +123,7 @@ jobs:
           python3 tests/lint_gcode.py /tmp/p2pp-installed-smoke.gcode
           python3 tests/p3_simulator.py --min-splice 70 --min-first-splice 100 --ping-length 350 /tmp/p2pp-installed-smoke.gcode
           rm -f /tmp/p2pp-installed-smoke.gcode
-          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -u -X faulthandler -c "
+          QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 python3 -u -X faulthandler -c "
           import p2pp.gui as gui
           assert gui.app is not None and gui.window is not None
           gui.window.close()
@@ -132,7 +132,7 @@ jobs:
           gui.app.quit()
           print('OK: main Qt GUI smoke passed')
           "
-          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -u -X faulthandler -c "
+          QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 python3 -u -X faulthandler -c "
           import hashlib, os, tempfile
           from PyQt5 import uic
           from PyQt5.QtWidgets import QApplication
