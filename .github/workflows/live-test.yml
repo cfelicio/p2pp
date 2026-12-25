@@ -113,7 +113,7 @@ jobs:
           python3 -m tests.test_golden_regression
           python3 -m pytest -p no:cacheprovider -q tests
 
-      - name: Install package and verify CLI & offscreen Qt GUI smoke
+      - name: Install package and verify CLI & Xvfb Qt GUI smoke
         run: |
           pyrcc5 -o image_rc.py image.qrc
           python3 -m pip install --no-build-isolation .
@@ -123,21 +123,40 @@ jobs:
           python3 tests/lint_gcode.py /tmp/p2pp-installed-smoke.gcode
           python3 tests/p3_simulator.py --min-splice 70 --min-first-splice 100 --ping-length 350 /tmp/p2pp-installed-smoke.gcode
           rm -f /tmp/p2pp-installed-smoke.gcode
-          QT_QPA_PLATFORM=offscreen xvfb-run -a python3 -c "
-          import hashlib, os
-          from PyQt5 import uic
+          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -c "
           import p2pp.gui as gui
+          assert gui.app is not None and gui.window is not None
+          gui.window.close()
+          gui.app.quit()
+          print('OK: main Qt GUI smoke passed')
+          "
+          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python3 -c "
+          import hashlib, os, tempfile
+          from PyQt5 import uic
+          from PyQt5.QtWidgets import QApplication
           import config.config_gui as cfg_gui
-          assert gui.app is not None
+          import p2pp.uifiles as uifiles
+          app = QApplication([])
           ui_before = hashlib.sha256(open('p2ppconf.ui', 'rb').read()).hexdigest()
-          cpath = cfg_gui.config_file()
-          assert not cpath.endswith('.ui') and os.path.basename(cpath) == 'lastconf.conf', cpath
+          with tempfile.TemporaryDirectory() as xdg:
+              os.environ['XDG_CONFIG_HOME'] = xdg
+              Form, Window = uic.loadUiType(uifiles.find_ui('p2ppconf.ui'))
+              win = Window()
+              form = Form()
+              form.setupUi(win)
+              cfg_gui.form = form
+              cfg_gui.set_config()
+              cfg_gui.get_config()
+              cpath = cfg_gui.config_file()
+              assert cpath.startswith(xdg) and os.path.isfile(cpath), cpath
+              win.close()
           for ui in ('p2pp.ui', 'p2ppconf.ui', 'SendError.ui', 'p3browser.ui'):
               form_cls, win_cls = uic.loadUiType(ui)
               assert form_cls is not None and win_cls is not None
           ui_after = hashlib.sha256(open('p2ppconf.ui', 'rb').read()).hexdigest()
           assert ui_before == ui_after
-          print('OK: offscreen Qt GUI smoke passed')
+          app.quit()
+          print('OK: configurator Qt GUI smoke passed')
           "
 
       - name: Cache Flatpak installation
