@@ -3,6 +3,7 @@
 import os
 import pathlib
 import sys
+import unittest.mock as mock
 import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +15,7 @@ import p2pp.headless  # noqa: E402
 
 sys.modules["p2pp.gui"] = p2pp.headless
 
+import p2pp.mcf as mcf  # noqa: E402
 import p2pp.psconfig as psconfig  # noqa: E402
 import p2pp.variables as v  # noqa: E402
 
@@ -46,7 +48,31 @@ def test_ty_offset_and_profile_type_override_and_ps_210():
     v.reset_run_state()
 
 
+def test_mcf_sidewipe_skirts_warning_uses_semver_for_ps_210():
+    def _run_config_check(ps_ver):
+        v.reset_run_state()
+        v.bed_origin_x = 0.0
+        v.bed_origin_y = 0.0
+        v.bed_size_x = 250.0
+        v.bed_size_y = 210.0
+        # Place wipe tower outside bed so side_wipe becomes True
+        v.wipe_tower_posx = 300.0
+        v.wipe_tower_posy = 10.0
+        v.skirts = 1
+        v.ps_version = ps_ver
+        with mock.patch.object(p2pp.headless, "log_warning") as mock_warn:
+            mcf.config_checks()
+            warnings_out = [call.args[0] for call in mock_warn.call_args_list]
+        v.reset_run_state()
+        return warnings_out
+
+    assert any("SIDEWIPE and SKIRTS" in w for w in _run_config_check("2.10.0"))
+    assert not any("SIDEWIPE and SKIRTS" in w for w in _run_config_check("2.1.0"))
+    assert not any("SIDEWIPE and SKIRTS" in w for w in _run_config_check("No version info detected"))
+
+
 if __name__ == "__main__":
     test_no_syntax_warnings_in_source()
     test_ty_offset_and_profile_type_override_and_ps_210()
+    test_mcf_sidewipe_skirts_warning_uses_semver_for_ps_210()
     print("PASS: psconfig hardening tests")

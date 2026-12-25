@@ -23,6 +23,7 @@ import binascii
 import tempfile
 import version
 import zipfile
+from packaging import version as semver_version
 
 import p2pp.p3_upload as upload
 
@@ -882,6 +883,13 @@ def parse_gcode_second_pass():
 
 # section Config
 
+def _ps_version_at_least(ps_ver, minimum="2.2"):
+    try:
+        return semver_version.parse(ps_ver) >= semver_version.parse(minimum)
+    except (semver_version.InvalidVersion, TypeError):
+        return False
+
+
 def config_checks():
     # CHECK BED SIZE PARAMETERS
     if v.bed_size_x == -9999 or v.bed_size_y == -9999 or v.bed_origin_x == -9999 or v.bed_origin_y == -9999:
@@ -923,7 +931,7 @@ def config_checks():
             v.full_purge_reduction = False
 
         if v.skirts:
-            if v.ps_version >= "2.2":
+            if _ps_version_at_least(v.ps_version, "2.2"):
                 gui.log_warning("SIDEWIPE and SKIRTS are NOT compatible in PS2.2 or later")
 
         if v.wipe_remove_sparse_layers:
