@@ -8,7 +8,9 @@ shipped config bundles, and the P2PP Configurator.
 import base64
 import configparser
 import math
+import ntpath
 import os
+import posixpath
 import subprocess
 import sys
 import tempfile
@@ -392,18 +394,17 @@ def test_configurator_emits_ps298_compatible_settings_and_quoting():
     # scriptname() quotes spaces cleanly on Windows and Linux (never '! ')
     with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
         sys, "argv", [r"C:\Program Files\P2PP\P2PP.py"]
-    ):
+    ), mock.patch.object(prusaconfig.os, "path", ntpath):
         cmd = prusaconfig.scriptname()
         assert "! " not in cmd
         assert cmd == r'"C:\Program Files\P2PP\p2pp.exe"'
 
     with mock.patch.object(sys, "platform", "linux"), mock.patch.object(
         sys, "argv", ["/opt/my p2pp/P2PP.py"]
-    ):
+    ), mock.patch.object(prusaconfig.os, "path", posixpath):
         cmd = prusaconfig.scriptname()
         assert "! " not in cmd
-        assert cmd.startswith("'") and cmd.endswith("'")
-        assert "my p2pp" in cmd and cmd.endswith("p2pp'")
+        assert cmd == "'/opt/my p2pp/p2pp'"
 
     # Configurator writes post_process (underscore), binary_gcode=0, end_gcode placeholders,
     # and accepts 32-char Palette 3 hex printer profile IDs.
