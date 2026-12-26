@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="images/p2pp_logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -53,7 +53,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -679,6 +679,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prusaslicer-29-binary-g-code-thumbnails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PrusaSlicer 2.9+ (Binary G-code &amp; Thumbnails)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#saving-prints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -961,6 +972,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prusaslicer-29-binary-g-code-thumbnails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PrusaSlicer 2.9+ (Binary G-code &amp; Thumbnails)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#saving-prints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1033,6 +1055,12 @@
 <p>If single material prints fail, check if the splices are strong and good as per mosaics guide. If your filament snaps, but it is not at the splice, it could be indicative to moisture in the filament. You could try to dry the faulty filament before attempting your next print or you could avoid that spool all together for multi color (multi material) printing.</p>
 <h2 id="klipper">Klipper</h2>
 <p>When using Klipper it is recommended to use your palette in <strong>Accessory mode</strong>. You could try projects such as <a href="https://github.com/shishu94/Klipperotchy">Klipperotchy</a> to get your Palette working into connected mode, but in my experience, I find that Klipper still is not very compatible with connected mode. My guess is that the command buffer of Klipper is just too large to be able to synchronize with the pings of the Palette (even with <code>M400</code> commands). Reducing this buffer in Klipper would not quite solve the problem because it is used for features such as pressure advance, etc.</p>
+<h2 id="prusaslicer-29-binary-g-code-thumbnails">PrusaSlicer 2.9+ (Binary G-code &amp; Thumbnails)</h2>
+<ul>
+<li><strong>Binary G-code (<code>.bgcode</code>) error:</strong> PrusaSlicer 2.7+/2.9.8 enables <em>Supports binary G-code</em> by default on many Prusa printer profiles. P2PP rejects <code>.bgcode</code> files with a clear error message. Uncheck <strong>Printer Settings → General → Firmware → Supports binary G-code</strong> (<code>binary_gcode = 0</code>) and re-slice.</li>
+<li><strong>Missing Palette 3 thumbnail:</strong> Many PrusaSlicer 2.9.8 profiles default to QOI or JPG thumbnails. P2PP skips QOI/JPG blocks and extracts the largest PNG thumbnail (<code>; thumbnail begin</code>). Make sure <strong>G-code thumbnails</strong> includes a PNG entry such as <code>640x480/PNG</code>.</li>
+<li><strong>Post-processing script path with spaces:</strong> On Windows wrap the full path to <code>p2pp.exe</code> in double quotes (<code>"C:\Program Files\P2PP\p2pp.exe"</code>), and on Linux use standard shell quoting (<code>'/path/with spaces/p2pp'</code>). Do not use <code>!</code> escaping.</li>
+</ul>
 <h2 id="saving-prints">Saving prints</h2>
 <p>Whenever a print finishes, P3 will ask if the print was successful. It does this to determine if it should update the learning information with the newly gathered info from this print. In general: If there have been no mechanical issues and the object comes out as expected (regardless of any color issues) you should save the print. Next time you print things should get better. If you have any technical issue with the print (first layer issues, loading offset not being correct, ...) don't save the print!</p>
 <h1 id="further-troubleshooting">Further Troubleshooting</h1>
@@ -1044,6 +1072,9 @@
 
 
 
+  
+  
+
 
   <aside class="md-source-file">
     
@@ -1054,11 +1085,12 @@
   <span class="md-source-file__fact">
     <span class="md-icon" title="Contributors">
       
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4a4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-4-4 4 4 0 0 1 4-4m0 10c4.42 0 8 1.79 8 4v2H4v-2c0-2.21 3.58-4 8-4"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 5.5A3.5 3.5 0 0 1 15.5 9a3.5 3.5 0 0 1-3.5 3.5A3.5 3.5 0 0 1 8.5 9 3.5 3.5 0 0 1 12 5.5M5 8c.56 0 1.08.15 1.53.42-.15 1.43.27 2.85 1.13 3.96C7.16 13.34 6.16 14 5 14a3 3 0 0 1-3-3 3 3 0 0 1 3-3m14 0a3 3 0 0 1 3 3 3 3 0 0 1-3 3c-1.16 0-2.16-.66-2.66-1.62a5.54 5.54 0 0 0 1.13-3.96c.45-.27.97-.42 1.53-.42M5.5 18.25c0-2.07 2.91-3.75 6.5-3.75s6.5 1.68 6.5 3.75V20h-13zM0 20v-1.5c0-1.39 1.89-2.56 4.45-2.9-.59.68-.95 1.62-.95 2.65V20zm24 0h-3.5v-1.75c0-1.03-.36-1.97-.95-2.65 2.56.34 4.45 1.51 4.45 2.9z"/></svg>
       
     </span>
     <nav>
       
+        <a href="mailto:cfelicio@users.noreply.github.com">Carlos Felicio</a>, 
         <a href="mailto:94018661+jd-c0de@users.noreply.github.com">JD-c0de</a>
     </nav>
   </span>
@@ -1171,10 +1203,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.footer", "content.code.copy", "content.action.edit", "content.action.view"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.footer", "content.code.copy", "content.action.edit", "content.action.view"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="_p2pp/javascripts/katex.js"></script>
       
