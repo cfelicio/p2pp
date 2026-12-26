@@ -10,6 +10,7 @@ __status__ = 'Beta'
 
 import os
 import platform
+import shlex
 import sys
 import traceback
 
@@ -84,10 +85,13 @@ def main():
                 gui.create_logitem("<b>open -W -a P2PP.app --args</b>", "red")
 
             if platformD == 'Linux':
-                gui.create_logitem("<b>{}/P2PP</b>".format(os.path.dirname(sys.argv[0]).replace(" ", "! ")), "red")
+                linux_cmd = shlex.quote(os.path.join(os.path.dirname(sys.argv[0]), "P2PP"))
+                gui.create_logitem("<b>{}</b>".format(linux_cmd), "red")
 
             if platformD == 'Windows':
-                gui.create_logitem("<b>{}\\p2pp.exe</b>".format(os.path.dirname(sys.argv[0]).replace(" ", "! ")), "red")
+                win_path = "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]))
+                win_cmd = '"{}"'.format(win_path) if " " in win_path else win_path
+                gui.create_logitem("<b>{}</b>".format(win_cmd), "red")
 
             gui.app.sync()
             gui.create_emptyline()

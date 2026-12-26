@@ -42,6 +42,13 @@ If single material prints fail, check if the splices are strong and good as per 
 When using Klipper it is recommended to use your palette in **Accessory mode**. You could try projects such as [Klipperotchy](https://github.com/shishu94/Klipperotchy) to get your Palette working into connected mode, but in my experience, I find that Klipper still is not very compatible with connected mode. My guess is that the command buffer of Klipper is just too large to be able to synchronize with the pings of the Palette (even with `M400` commands). Reducing this buffer in Klipper would not quite solve the problem because it is used for features such as pressure advance, etc.
 
 
+## PrusaSlicer 2.9+ (Binary G-code & Thumbnails)
+
+- **Binary G-code (`.bgcode`) error:** PrusaSlicer 2.7+/2.9.8 enables *Supports binary G-code* by default on many Prusa printer profiles. P2PP rejects `.bgcode` files with a clear error message. Uncheck **Printer Settings → General → Firmware → Supports binary G-code** (`binary_gcode = 0`) and re-slice.
+- **Missing Palette 3 thumbnail:** Many PrusaSlicer 2.9.8 profiles default to QOI or JPG thumbnails. P2PP skips QOI/JPG blocks and extracts the largest PNG thumbnail (`; thumbnail begin`). Make sure **G-code thumbnails** includes a PNG entry such as `640x480/PNG`.
+- **Post-processing script path with spaces:** On Windows wrap the full path to `p2pp.exe` in double quotes (`"C:\Program Files\P2PP\p2pp.exe"`), and on Linux use standard shell quoting (`'/path/with spaces/p2pp'`). Do not use `! ` escaping.
+
+
 ## Saving prints
 
 Whenever a print finishes, P3 will ask if the print was successful. It does this to determine if it should update the learning information with the newly gathered info from this print. In general: If there have been no mechanical issues and the object comes out as expected (regardless of any color issues) you should save the print. Next time you print things should get better. If you have any technical issue with the print (first layer issues, loading offset not being correct, ...) don't save the print!

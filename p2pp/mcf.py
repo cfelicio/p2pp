@@ -223,36 +223,53 @@ def check_tower_update(stage):
 
 
 def find_alternative_tower():
-    v.wipe_tower_info_maxx = v.wipe_tower_posx
-    v.wipe_tower_info_minx = v.wipe_tower_posx
-    v.wipe_tower_info_maxy = v.wipe_tower_posy
-    v.wipe_tower_info_miny = v.wipe_tower_posy
+    has_configured_pos = v.wipe_tower_pos_defined or bool(v.wipe_tower_posx and v.wipe_tower_posy)
+    if has_configured_pos:
+        v.wipe_tower_info_maxx = v.wipe_tower_posx
+        v.wipe_tower_info_minx = v.wipe_tower_posx
+        v.wipe_tower_info_maxy = v.wipe_tower_posy
+        v.wipe_tower_info_miny = v.wipe_tower_posy
+    else:
+        # PrusaSlicer 2.9+ removed wipe_tower_x/wipe_tower_y from the config block;
+        # measure the wipe tower bounding box directly from `;TYPE:Wipe tower` moves.
+        v.wipe_tower_info_maxx = -9999
+        v.wipe_tower_info_minx = 9999
+        v.wipe_tower_info_maxy = -9999
+        v.wipe_tower_info_miny = 9999
 
-    if v.wipe_tower_posx and v.wipe_tower_posy:
-        state = 0
-        for i in range(len(v.input_gcode)):
-            line = v.input_gcode[i]
-            if line.startswith(";"):
-                if line.startswith(";TYPE:Prime tower") or line.startswith(";TYPE:Wipe tower"):
-                    state = 1
-                    continue
-                if state == 1 and line.startswith(";TYPE"):
-                    check_tower_update(False)
-                    purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize,
-                                                   v.wipe_tower_ysize)
-                    gui.create_logitem("Tower detected from ({}, {}) to ({}, {})".format(
-                        v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_info_maxx, v.wipe_tower_info_maxy
-                    ))
-                    break
-            if state == 1:
-                gc = gcode.create_command(line)
-                if gc[gcode.EXTRUDE]:
-                    if gc[gcode.X] is not None:
-                        v.wipe_tower_info_maxx = max(v.wipe_tower_info_maxx, gc[gcode.X] + 6 * v.extrusion_width)
-                        v.wipe_tower_info_minx = min(v.wipe_tower_info_minx, gc[gcode.X] - 6 * v.extrusion_width)
-                    if gc[gcode.Y] is not None:
-                        v.wipe_tower_info_maxy = max(v.wipe_tower_info_maxy, gc[gcode.Y] + 6 * v.extrusion_width)
-                        v.wipe_tower_info_miny = min(v.wipe_tower_info_miny, gc[gcode.Y] - 6 * v.extrusion_width)
+    state = 0
+    found_coords = False
+    for i in range(len(v.input_gcode)):
+        line = v.input_gcode[i]
+        if line.startswith(";"):
+            if line.startswith(";TYPE:Prime tower") or line.startswith(";TYPE:Wipe tower"):
+                state = 1
+                continue
+            if state == 1 and line.startswith(";TYPE"):
+                break
+        if state == 1:
+            gc = gcode.create_command(line)
+            if gc[gcode.EXTRUDE]:
+                if gc[gcode.X] is not None:
+                    v.wipe_tower_info_maxx = max(v.wipe_tower_info_maxx, gc[gcode.X] + 6 * v.extrusion_width)
+                    v.wipe_tower_info_minx = min(v.wipe_tower_info_minx, gc[gcode.X] - 6 * v.extrusion_width)
+                    found_coords = True
+                if gc[gcode.Y] is not None:
+                    v.wipe_tower_info_maxy = max(v.wipe_tower_info_maxy, gc[gcode.Y] + 6 * v.extrusion_width)
+                    v.wipe_tower_info_miny = min(v.wipe_tower_info_miny, gc[gcode.Y] - 6 * v.extrusion_width)
+                    found_coords = True
+
+    if state == 1 and (has_configured_pos or found_coords):
+        if not has_configured_pos and found_coords:
+            v.wipe_tower_posx = v.wipe_tower_info_minx + 6 * v.extrusion_width
+            v.wipe_tower_posy = v.wipe_tower_info_miny + 6 * v.extrusion_width
+            v.wipe_tower_pos_defined = True
+        check_tower_update(False)
+        purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize,
+                                       v.wipe_tower_ysize)
+        gui.create_logitem("Tower detected from ({}, {}) to ({}, {})".format(
+            v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_info_maxx, v.wipe_tower_info_maxy
+        ))
 
 
 # SECTION First Pass
@@ -337,14 +354,21 @@ def parse_gcode_first_pass():
 
             is_comment = True
 
-            # extract thumbnail from gcode file
-            if not v.p3_processing_thumbnail_end:
-                if line.startswith("; thumbnail"):
-                    v.p3_thumbnail = not v.p3_thumbnail
-                    if not v.p3_thumbnail:
-                        v.p3_processing_thumbnail_end = True
-                elif v.p3_thumbnail:
-                    v.p3_thumbnail_data += line[2:]
+            # Extract PNG thumbnail from gcode file (ignore QOI/JPG blocks such as
+            # `; thumbnail_QOI begin` / `; thumbnail_JPG begin` emitted by PS 2.7+/2.9+,
+            # and keep the largest PNG thumbnail when multiple PNG sizes are present).
+            if line.startswith("; thumbnail begin"):
+                v.p3_thumbnail = True
+                v.p3_thumbnail_current = ""
+            elif line.startswith("; thumbnail end"):
+                if v.p3_thumbnail:
+                    if len(v.p3_thumbnail_current) > len(v.p3_thumbnail_data):
+                        v.p3_thumbnail_data = v.p3_thumbnail_current
+                    v.p3_thumbnail = False
+                    v.p3_thumbnail_current = ""
+                    v.p3_processing_thumbnail_end = True
+            elif v.p3_thumbnail:
+                v.p3_thumbnail_current += line[2:]
 
             # extract the main gcode building blocks
             if line.startswith('; CP'):  # code block assignment, based on Prusa Slicer injected CP comments
@@ -753,6 +777,14 @@ def parse_gcode_second_pass():
 
             if v.toolchange_processed and current_block_class == CLS_NORMAL:
                 if v.side_wipe_length and (g[gcode.MOVEMENT] & 3) == 3 and not (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER:
+                    if v.needpurgetower and v.side_wipe_towerdefined:
+                        # PrusaSlicer 2.9+ no longer emits `; CP WIPE TOWER FIRST LAYER BRIM END`,
+                        # so generate the purge tower brim before the first purge sequence.
+                        v.needpurgetower = False
+                        if not purgetower.solidlayer:
+                            purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny,
+                                                           v.wipe_tower_xsize, v.wipe_tower_ysize)
+                        purgetower.purge_generate_brim()
                     purgetower.purge_generate_sequence()
                     v.full_purge_return_z = True
                     v.toolchange_processed = False
@@ -864,7 +896,7 @@ def parse_gcode_second_pass():
         # --------------------- PING PROCESSING
 
         if v.accessory_mode and g[gcode.EXTRUDE]:
-            if not pings.check_accessorymode_second(g[gcode.E]):
+            if not pings.check_accessorymode_second(g[gcode.E], g):
                 gcode.issue_command(g)
         else:
             gcode.issue_command(g)
@@ -980,7 +1012,10 @@ def config_checks():
 
 def p2pp_process_file_cli(input_file, output_file):
     """Headless CLI entry point — expects `p2pp.headless` installed as `p2pp.gui`."""
-    return p2pp_process_file(input_file, output_file)
+    ok = p2pp_process_file(input_file, output_file)
+    if ok is False:
+        raise ValueError("Failed to process input file: {}".format(input_file))
+    return ok
 
 
 def p2pp_process_file(input_file, output_file):
@@ -1029,16 +1064,27 @@ def p2pp_process_file(input_file, output_file):
 
     gui.app.sync()
 
-    # Read the input file
+    # Read the input file (detect binary G-code .bgcode before UTF-8 decoding)
     try:
+        with open(input_file, "rb") as probe:
+            magic = probe.read(4)
+        if magic == b"GCDE":
+            gui.log_warning(
+                "Binary G-code (.bgcode) is not supported by P2PP. "
+                "Disable 'Supports binary G-code' in PrusaSlicer "
+                "(Printer Settings -> General -> Firmware) and re-slice."
+            )
+            return False
         with open(input_file, encoding='utf-8') as opf:
             gui.create_logitem("Reading File " + input_file)
             gui.progress_string(1)
             v.input_gcode = [item.strip() for item in opf.readlines()]
 
-    except (OSError, MemoryError):
-        gui.log_warning("Error Reading: '{}'".format(input_file))
-        return
+    except (OSError, MemoryError, UnicodeDecodeError):
+        gui.log_warning(
+            "Error Reading: '{}' (ensure it is a valid UTF-8 ASCII G-code file, not binary .bgcode)".format(input_file)
+        )
+        return False
 
     gui.create_logitem("Analyzing Prusa Slicer Configuration")
     gui.progress_string(2)

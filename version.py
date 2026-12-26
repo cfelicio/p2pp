@@ -190,13 +190,14 @@ releaseinfo = {
     "10.2.4": "Bundle generated Qt resource module in GUI and portable builds",
     "10.2.5": "Bundle Microsoft VC++ runtime for self-contained Qt GUI builds",
     "10.2.6": "Copy VC++ runtime DLLs into the cx_Freeze bundle before packaging",
+    "10.2.7": "PrusaSlicer 2.9.8 compatibility, security/packaging modernization, and updated profiles",
     '--- RELEASE INFORMATION': 'END'
 }
 
 # general version info
 MajorVersion = 10
 MinorVersion = 2
-Build = 6
+Build = 7
 
 Version = "{}.{:02}.{:02}".format(MajorVersion, MinorVersion, Build)
 

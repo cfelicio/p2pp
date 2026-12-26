@@ -362,8 +362,9 @@ def on_config():
             form.toolBox.setCurrentIndex(7)
             return
 
-        if len(cfg["printerprofile"]) != 16:
-            create_logitem("  Invalid printer profile ID", "red")
+        profile_id = cfg["printerprofile"].strip()
+        if len(profile_id) not in (16, 32) or not all(ch in "0123456789ABCDEFabcdef" for ch in profile_id):
+            create_logitem("  Invalid printer profile ID (expected 16-char P2 or 32-char P3 hex ID)", "red")
             form.statusBar.showMessage("Processing Error occurred - Invalid printer profile ID")
             form.toolBox.setCurrentIndex(7)
             return
@@ -464,6 +465,13 @@ def on_config():
                 store["layer_gcode"] = "\\n".join(layergcode)
 
                 store["single_extruder_multi_material"] = 1
+                store["use_relative_e_distances"] = 1
+                store["binary_gcode"] = 0
+
+                extra_end = "; EXTRA_CONFIG_VARIABLES\\n; wipe_tower_x = {wipe_tower_x}\\n; wipe_tower_y = {wipe_tower_y}"
+                existing_end = store.get("end_gcode", "")
+                if "; EXTRA_CONFIG_VARIABLES" not in existing_end:
+                    store["end_gcode"] = (existing_end + "\\n" + extra_end) if existing_end else extra_end
 
                 tmp = store["retract_before_travel"].split(",")
                 if len(tmp) == 1:
@@ -540,10 +548,10 @@ def on_config():
             store_prt = copy.deepcopy(configs["prints"][i])
 
             if cfg["addmcf"]:
-                name = store_prt["output_filename_format"]
+                name = store_prt.get("output_filename_format", "[input_filename_base].gcode")
                 if ".mcf." not in name:
-                    store_prt["output_filename_format"] = store_prt["output_filename_format"].replace(".gcode", ".mcf.gcode")
-            store_prt["post process"] = conf.scriptname()
+                    store_prt["output_filename_format"] = name.replace(".gcode", ".mcf.gcode")
+            store_prt["post_process"] = conf.scriptname()
             store_prt["single_extruder_multi_material_priming"] = "0"
             store_prt["min_skirt_length"] = "0"
             store_prt["skirts"] = "0"

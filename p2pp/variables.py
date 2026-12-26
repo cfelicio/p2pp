@@ -126,6 +126,7 @@ wipe_tower_xsize = 0  # type: float
 wipe_tower_ysize = 0  # type: float
 wipe_tower_posx = 0.0  # type: float
 wipe_tower_posy = 0.0  # type: float
+wipe_tower_pos_defined = False  # type: bool
 wipe_tower_width = 0.0  # type: float
 
 extrusion_width = 0.45  # type: float
@@ -335,6 +336,7 @@ p3_printername = "Prusa Slicer - P2PP Output"
 
 p3_thumbnail = False
 p3_thumbnail_data = ""
+p3_thumbnail_current = ""
 
 colors = 4
 palette3 = False

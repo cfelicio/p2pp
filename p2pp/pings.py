@@ -7,6 +7,7 @@ __license__ = 'GPLv3'
 __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
+import math
 import p2pp.gcode as gcode
 import p2pp.variables as v
 from p2pp.formatnumbers import hexify_float
@@ -103,7 +104,62 @@ def interpollate(_from, _to, _part):
         return _from + (_to - _from) * _part
 
 
-def check_accessorymode_second(e):
+def _parse_arc_ij(other_params):
+    """Extract (I, J) arc center offsets from g[gcode.OTHER], or None if absent."""
+    i_val = None
+    j_val = None
+    for token in other_params.split():
+        if len(token) > 1 and token[0] == "I":
+            try:
+                i_val = float(token[1:])
+            except ValueError:
+                return None
+        elif len(token) > 1 and token[0] == "J":
+            try:
+                j_val = float(token[1:])
+            except ValueError:
+                return None
+    if i_val is None and j_val is None:
+        return None
+    i_val = 0.0 if i_val is None else i_val
+    j_val = 0.0 if j_val is None else j_val
+    if i_val == 0.0 and j_val == 0.0:
+        return None
+    return i_val, j_val
+
+
+def _split_arc_move(cmd, prev_x, prev_y, cur_x, cur_y, i_val, j_val, proc, e1, e2):
+    """Split a G2 (CW) or G3 (CCW) circular arc at fraction `proc` into two arcs."""
+    cx = prev_x + i_val
+    cy = prev_y + j_val
+    radius = math.hypot(i_val, j_val)
+    a0 = math.atan2(prev_y - cy, prev_x - cx)
+    a1 = math.atan2(cur_y - cy, cur_x - cx)
+
+    sweep = a1 - a0
+    if cmd == "G3":
+        while sweep <= 0.0:
+            sweep += 2.0 * math.pi
+    else:
+        while sweep >= 0.0:
+            sweep -= 2.0 * math.pi
+
+    amid = a0 + sweep * proc
+    int_x = cx + radius * math.cos(amid)
+    int_y = cy + radius * math.sin(amid)
+    i2 = cx - int_x
+    j2 = cy - int_y
+
+    first_cmd = "{} X{:.4f} Y{:.4f} I{:.4f} J{:.4f} E{:.4f}".format(
+        cmd, int_x, int_y, i_val, j_val, e1
+    )
+    second_cmd = "{} X{:.4f} Y{:.4f} I{:.4f} J{:.4f} E{:.4f}".format(
+        cmd, cur_x, cur_y, i2, j2, e2
+    )
+    return first_cmd, second_cmd
+
+
+def check_accessorymode_second(e, g=None):
     nextline = None
     rval = False
     if (v.accessory_mode and not v.connected_accessory_mode) and (v.acc_ping_left > 0):
@@ -113,12 +169,31 @@ def check_accessorymode_second(e):
         else:
 
             proc = v.acc_ping_left / e
-            int_x = interpollate(v.previous_position_x, v.current_position_x, proc)
-            int_y = interpollate(v.previous_position_y, v.current_position_y, proc)
-            gcode.issue_code("G1 X{:.4f} Y{:.4f} E{:.4f}".format(int_x, int_y, v.acc_ping_left))
-            e -= v.acc_ping_left
+            e1 = v.acc_ping_left
+            e2 = e - e1
+            arc_ij = None
+            if g is not None and g[gcode.COMMAND] in ("G2", "G3"):
+                arc_ij = _parse_arc_ij(g[gcode.OTHER])
+            if arc_ij is not None:
+                first_cmd, nextline = _split_arc_move(
+                    g[gcode.COMMAND],
+                    v.previous_position_x,
+                    v.previous_position_y,
+                    v.current_position_x,
+                    v.current_position_y,
+                    arc_ij[0],
+                    arc_ij[1],
+                    proc,
+                    e1,
+                    e2,
+                )
+                gcode.issue_code(first_cmd)
+            else:
+                int_x = interpollate(v.previous_position_x, v.current_position_x, proc)
+                int_y = interpollate(v.previous_position_y, v.current_position_y, proc)
+                gcode.issue_code("G1 X{:.4f} Y{:.4f} E{:.4f}".format(int_x, int_y, e1))
+                nextline = "G1 X{:.4f} Y{:.4f} E{:.4f}".format(v.current_position_x, v.current_position_y, e2)
             v.acc_ping_left = 0
-            nextline = "G1 X{:.4f} Y{:.4f} E{:.4f}".format(v.current_position_x, v.current_position_y, e)
             rval = True
         if v.acc_ping_left <= 0.1:
             gcode.issue_code("; -------------------------------------", True)

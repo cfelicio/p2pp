@@ -1,12 +1,12 @@
 # End-to-end test pipeline
 
-Issue #100. Runs on every PR as the `e2e-pipeline` job in
+Issue #100. Runs on every push to `master` and PR as the `e2e-slice` job in
 `.github/workflows/live-test.yml`.
 
 ```
 PrusaSlicer (Flathub)  scripts/install_prusaslicer.sh
   -> slice tests/models/multi-color.stl with profiles/prusaslicer/Palette3-cli.ini
-  -> p2pp post-processing (P2PP.py <input> <output>)
+  -> p2pp post-processing (P2PP.py --cli <input> <output>)
   -> tests/lint_gcode.py     structural Omega-header lint
   -> tests/p3_simulator.py   Palette 3 acceptance simulation
 ```

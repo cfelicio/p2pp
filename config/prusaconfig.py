@@ -7,6 +7,7 @@ __email__ = 'P2PP@pandora.be'
 
 import sys
 import os
+import shlex
 import configparser
 import config.config_gui as conf
 
@@ -47,8 +48,10 @@ def scriptname():
     if sys.platform == 'darwin':
         return "open -W -a P2PP.app --args"
     if sys.platform == 'win32':
-        return "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]).replace(" ", "! "))
-    return os.path.join(os.path.dirname(sys.argv[0]), "p2pp").replace(" ", "! ")
+        path = "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]))
+        return '"{}"'.format(path) if " " in path else path
+    path = os.path.join(os.path.dirname(sys.argv[0]), "p2pp")
+    return shlex.quote(path)
 
 
 def get_configs(type_=None):
@@ -78,7 +81,7 @@ def load_default_configs():
     default_store.clear()
     cfg_folder = folder("vendor")
     c = configparser.RawConfigParser()
-    c.read(os.path.join(cfg_folder, "PrusaResearch.ini"))
+    c.read(os.path.join(cfg_folder, "PrusaResearch.ini"), encoding="utf-8")
 
     for sect in c.sections():
         pos = sect.find(":")

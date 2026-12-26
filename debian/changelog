@@ -1,3 +1,9 @@
+p2pp (10.2.7-1) unstable; urgency=medium
+
+  * Full PrusaSlicer 2.9.8 compatibility, security/packaging modernization, and updated profiles.
+
+ -- Carlos Felicio <cfelicio@users.noreply.github.com>  Fri, 25 Dec 2026 17:55:00 -0700
+
 p2pp (10.0.0-1) unstable; urgency=medium
 
   * Initial release
