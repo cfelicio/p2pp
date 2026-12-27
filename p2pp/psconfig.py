@@ -137,6 +137,312 @@ def _apply_retract_lengths(retracts):
             gui.log_warning("Generated file might not print correctly")
 
 
+def _extract_value(gcode_line):
+    parameter_start = gcode_line.find("=")
+    if parameter_start == -1:
+        return None
+    return gcode_line[parameter_start + 1:].strip()
+
+
+def _parse_printing_time(gcode_line):
+    try:
+        value_str = gcode_line.split("=", 1)[-1]
+        units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+        total = 0
+        matched = False
+        for amount, unit in re.findall(r"(\d+)\s*([dhms])", value_str):
+            matched = True
+            total += int(amount) * units[unit]
+        if matched:
+            v.printing_time = total
+    except (ValueError, IndexError):
+        pass
+
+
+def _parse_temp_list(raw_value):
+    try:
+        return [int(t) for t in raw_value.split(",")]
+    except (IndexError, ValueError):
+        return [0, 0, 0, 0, 0, 0, 0, 0]
+
+
+def _parse_extrusion_width(parm):
+    if not parm:
+        gui.log_warning("extrusion width parameter does not contain any values FULL PURGE REDUCTION will not work")
+        gui.log_warning("Please manually set the values for default extrusion (Print Settings/Advanced/Extrusion Width to resolve")
+        return
+
+    if parm[-1] == "%":
+        tmpval = float(parm.replace("%", "").strip())
+        v.extrusion_width = v.nozzle_diameter * tmpval / 100.0
+    else:
+        v.extrusion_width = float(parm)
+
+    v.tx_offset = 2 + 4 * v.extrusion_width
+    v.ty_offset = 2 + 8 * v.extrusion_width
+
+
+def _parse_start_filament_gcode(raw_value):
+    quoted_fields = re.findall(r'"([^"]*)"', raw_value)
+    fields = quoted_fields if quoted_fields else [raw_value]
+    for i, field in enumerate(fields):
+        if i >= len(v.filament_type):
+            break
+        for line in field.split("\\n"):
+            if line.startswith(";P2PP PROFILETYPEOVERRIDE="):
+                value = line[len(";P2PP PROFILETYPEOVERRIDE="):].strip()
+                v.filament_type[i] = value
+                v.used_filament_types.append(value)
+                v.used_filament_types = list(dict.fromkeys(v.used_filament_types))
+
+
+def _parse_start_gcode(gcode_value):
+    for line in gcode_value.split("\\n"):
+        m = v.regex_p2pp.match(line)
+        if m:
+            if m.group(1).startswith("MATERIAL"):
+                from p2pp.omega import algorithm_process_material_configuration
+                algorithm_process_material_configuration(m.group(1)[9:])
+            else:
+                parameters.check_config_parameters(m.group(1), m.group(2))
+
+    if v.blobster_advanced:
+        if len(v.blobster_advanced_speed) == 0:
+            gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_SPEED parameter")
+        if len(v.blobster_advanced_fan) == 0:
+            gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_FAN parameter")
+        if len(v.blobster_advanced_length) == 0:
+            gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_LENGTH parameter")
+        if (
+            len(v.blobster_advanced_speed) != len(v.blobster_advanced_fan)
+            or len(v.blobster_advanced_speed) != len(v.blobster_advanced_length)
+        ):
+            gui.log_warning(
+                "BLOBSTER - Advanced mode - BLOBSTER_ADVANCED_LENGTH/FAN/SPEED parameter must have same number of parameters"
+            )
+
+
+def _parse_colours(raw_colours, is_extruder_colour):
+    if "#" in raw_colours:
+        slots = split_ps_list_preserve_empty(raw_colours)
+        if not is_extruder_colour:
+            v.filament_count = len(slots)
+        else:
+            v.filament_count = max(v.filament_count, len(slots))
+        if len(slots) > len(v.filament_color_code):
+            v.filament_color_code.extend(["-"] * (len(slots) - len(v.filament_color_code)))
+        for i, colour in enumerate(slots):
+            if colour.startswith("#") and len(colour) > 1:
+                v.filament_color_code[i] = colour[1:]
+    elif not is_extruder_colour:
+        v.filament_count = 0
+
+
+def _parse_wiping_matrix(raw_value):
+    wiping_info = []
+    _warning = False
+    if raw_value is not None:
+        raw_entries = [x.strip() for x in raw_value.split(",") if x.strip()]
+        _warning = bool(raw_entries)
+        for entry in raw_entries:
+            val = float(entry)
+            if val != 140.0 and val != 0.0:
+                _warning = False
+            wiping_info.append(val)
+
+    if wiping_info:
+        max_wipe = max(wiping_info)
+        v.bigbrain3d_matrix_blobs = max_wipe < 20
+        if v.bigbrain3d_matrix_blobs:
+            gui.create_emptyline()
+            gui.create_logitem("BigBrain3D BLOB transitions detected")
+            color_table_size = int(math.sqrt(len(wiping_info)))
+            header = "<table><tr><th>From\\To</th>"
+            data = ""
+            for i in range(color_table_size):
+                header += "<th>  Input {}  </th>".format(i)
+                data += "<tr><th>Input {}   </th>".format(i)
+                for j in range(color_table_size):
+                    data += "<td align=center>{}</td>".format(int(wiping_info[j * color_table_size + i]))
+                data += "</tr>"
+            header += "</tr>"
+            data += "</table>"
+            gui.create_logitem(header + data)
+            gui.create_emptyline()
+
+    v.wiping_info = wiping_info
+    if _warning:
+        gui.create_logitem("<b>All purge lenghths 70/70 OR 140.  Purge lengths may not have been set correctly.</b>")
+
+
+def _parse_single_config_line(gcode_line):
+    """Parse one slicer config comment line. Returns (retract_parsed, toolchange_retracts)."""
+    if gcode_line.startswith("; estimated printing time"):
+        _parse_printing_time(gcode_line)
+
+    if gcode_line.startswith("; filament_settings_id"):
+        v.filament_ids = split_csv_strings(gcode_line)
+
+    if _parse_slicer_banner(gcode_line):
+        return False, None
+
+    if gcode_line.startswith("; single_extruder_multi_material_priming"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            try:
+                if int(val) == 1:
+                    gui.log_warning("[Print Settings][Multiple Extruders][Wipe Tower]Prime all printing extruders MUST be turned off")
+                    gui.log_warning("THIS FILE WILL NOT PRINT CORRECTLY")
+            except (ValueError, IndexError):
+                pass
+        return False, None
+
+    if gcode_line.startswith("; wipe_tower_no_sparse_layers"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            try:
+                v.wipe_remove_sparse_layers = int(val) == 1
+            except (ValueError, IndexError):
+                pass
+        return False, None
+
+    if gcode_line.startswith("; bed_shape"):
+        get_bedshape(gcode_line)
+
+    if gcode_line.startswith("; first_layer_temperature"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.p3_printtemp = _parse_temp_list(val)
+
+    if gcode_line.startswith("; first_layer_bed_temperature"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.p3_bedtemp = _parse_temp_list(val)
+
+    if gcode_line.startswith("; max_print_height") or gcode_line.startswith("; printable_height"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.z_maxheight = float(val)
+        return False, None
+
+    if gcode_line.startswith("; wipe_tower_x"):
+        val = _extract_value(gcode_line)
+        if val is not None and "," not in gcode_line:
+            v.wipe_tower_posx = float(val)
+            v.wipe_tower_pos_defined = True
+        return False, None
+
+    if gcode_line.startswith("; skirts") or gcode_line.startswith("; skirt_loops"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.skirts = float(val)
+        return False, None
+
+    if gcode_line.startswith("; wipe_tower_y"):
+        val = _extract_value(gcode_line)
+        if val is not None and "," not in gcode_line:
+            v.wipe_tower_posy = float(val)
+            v.wipe_tower_pos_defined = True
+        return False, None
+
+    if gcode_line.startswith("; extrusion_width") or gcode_line.startswith("; line_width"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            _parse_extrusion_width(val)
+        return False, None
+
+    if gcode_line.startswith("; layer_height"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.layer_height = float(val)
+        return False, None
+
+    # Assumes alphabetical order: layer_height is parsed before first_layer_height (back-to-front)
+    if gcode_line.startswith("; first_layer_height"):
+        val = _extract_value(gcode_line)
+        if val:
+            if val[-1] == "%":
+                v.first_layer_height = float(val[:-1]) / 100.0 * v.layer_height
+            else:
+                v.first_layer_height = float(val)
+        return False, None
+
+    if gcode_line.startswith("; nozzle_diameter "):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            v.nozzle_diameter = float(val.split(",")[0])
+        return False, None
+
+    if gcode_line.startswith("; start_filament_gcode ") or gcode_line.startswith("; filament_start_gcode "):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            _parse_start_filament_gcode(val)
+        return False, None
+
+    if gcode_line.startswith("; start_gcode ") or gcode_line.startswith("; machine_start_gcode "):
+        val = _extract_value(gcode_line)
+        if val is None:
+            return False, None
+        _parse_start_gcode(val)
+
+    if gcode_line.startswith("; extruder_colour") or gcode_line.startswith("; filament_colour"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            _parse_colours(val, gcode_line.startswith("; extruder_colour"))
+
+    if gcode_line.startswith("; filament_diameter"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            filament_diameters = val.split(",")
+            v.filament_diameter = [1.75] * max(len(filament_diameters), 4)
+            for i, diam in enumerate(filament_diameters):
+                v.filament_diameter[i] = float(diam)
+        return False, None
+
+    if gcode_line.startswith("; filament_type"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            filament_string = split_ps_list(val)
+            for i in range(len(filament_string)):
+                if i < len(v.filament_type) and v.filament_type[i] != "":
+                    filament_string[i] = v.filament_type[i]
+            if filament_string:
+                v.filament_type = filament_string
+                v.used_filament_types = list(dict.fromkeys(filament_string))
+        return False, None
+
+    if gcode_line.startswith("; retract_length = "):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            _apply_retract_lengths(val.split(","))
+            return True, None
+        return False, None
+
+    if gcode_line.startswith("; retract_length_toolchange"):
+        val = _extract_value(gcode_line)
+        if val is not None:
+            return False, val.split(",")
+        return False, None
+
+    if "use_firmware_retraction" in gcode_line:
+        val = _extract_value(gcode_line)
+        if val is not None and "1" in val.replace(";", ""):
+            gui.log_warning("Hardware retraction no longer supported")
+        return False, None
+
+    if "use_relative_e_distances" in gcode_line:
+        val = _extract_value(gcode_line)
+        if val is not None and "1" not in val.replace(";", ""):
+            gui.log_warning("P2PP requires input file with RELATIVE extrusion")
+        return False, None
+
+    if gcode_line.startswith("; wiping_volumes_matrix") or gcode_line.startswith("; flush_volumes_matrix"):
+        _parse_wiping_matrix(_extract_value(gcode_line))
+        return False, None
+
+    return False, None
+
+
 def _finalize_config_parse(retract_length_parsed, toolchange_retracts):
     if not retract_length_parsed and toolchange_retracts is not None:
         _apply_retract_lengths(toolchange_retracts)
@@ -150,14 +456,10 @@ def _finalize_config_parse(retract_length_parsed, toolchange_retracts):
 
 
 def parse_config_parameters():
-
-    # TODO - get this information from the environment parameters
-    # TODO - need to find out as from what version of PS this is working
     retract_length_parsed = False
     toolchange_retracts = None
 
     for idx in range(len(v.input_gcode) - 1, -1, -1):
-
         gcode_line = v.input_gcode[idx]
 
         # Stopping point of the config parameters
@@ -165,307 +467,10 @@ def parse_config_parameters():
             _finalize_config_parse(retract_length_parsed, toolchange_retracts)
             return
 
-        if gcode_line.startswith("; estimated printing time"):
-            try:
-                value_str = gcode_line.split("=", 1)[-1]
-                d = h = m = s = 0
-                matched = False
-                for amount, unit in re.findall(r"(\d+)\s*([dhms])", value_str):
-                    matched = True
-                    val = int(amount)
-                    if unit == "d":
-                        d = val
-                    elif unit == "h":
-                        h = val
-                    elif unit == "m":
-                        m = val
-                    elif unit == "s":
-                        s = val
-                if matched:
-                    v.printing_time = d * 86400 + h * 3600 + m * 60 + s
-            except (ValueError, IndexError):
-                pass
-
-        if gcode_line.startswith("; filament_settings_id"):
-            v.filament_ids = split_csv_strings(gcode_line)
-
-        if _parse_slicer_banner(gcode_line):
-            continue
-
-        if gcode_line.startswith("; single_extruder_multi_material_priming"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                try:
-                    if int(gcode_line[parameter_start + 1:].strip()) == 1:
-                        gui.log_warning("[Print Settings][Multiple Extruders][Wipe Tower]Prime all printing extruders MUST be turned off")
-                        gui.log_warning("THIS FILE WILL NOT PRINT CORRECTLY")
-                except (ValueError, IndexError):
-                    pass
-            continue
-
-        if gcode_line.startswith("; wipe_tower_no_sparse_layers"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                try:
-                    v.wipe_remove_sparse_layers = (int(gcode_line[parameter_start + 1:].strip()) == 1)
-                except (ValueError, IndexError):
-                    pass
-            continue
-
-        if gcode_line.startswith("; bed_shape"):
-            get_bedshape(gcode_line)
-
-        if gcode_line.startswith("; first_layer_temperature"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                try:
-                    temps = gcode_line[parameter_start + 1:].strip().split(",")
-                    v.p3_printtemp = []
-                    for i in range(len(temps)):
-                        v.p3_printtemp.append(int(temps[i]))
-                except (IndexError, ValueError):
-                    v.p3_printtemp = [0, 0, 0, 0, 0, 0, 0, 0]
-
-        if gcode_line.startswith("; first_layer_bed_temperature"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                try:
-                    temps = gcode_line[parameter_start + 1:].strip().split(",")
-                    v.p3_bedtemp = []
-                    for i in range(len(temps)):
-                        v.p3_bedtemp.append(int(temps[i]))
-                except (IndexError, ValueError):
-                    v.p3_bedtemp = [0, 0, 0, 0, 0, 0, 0, 0]
-
-        if gcode_line.startswith("; max_print_height") or gcode_line.startswith("; printable_height"):  
-
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.z_maxheight = float(gcode_line[parameter_start + 1:].strip())
-            continue
-
-        if gcode_line.startswith("; wipe_tower_x"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1 and gcode_line.find(",") == -1:
-                v.wipe_tower_posx = float(gcode_line[parameter_start + 1:].strip())
-                v.wipe_tower_pos_defined = True
-            continue
-
-        if gcode_line.startswith("; skirts") or gcode_line.startswith("; skirt_loops"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.skirts = float(gcode_line[parameter_start + 1:].strip())
-            continue
-
-        if gcode_line.startswith("; wipe_tower_y"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1 and gcode_line.find(",") == -1:
-                v.wipe_tower_posy = float(gcode_line[parameter_start + 1:].strip())
-                v.wipe_tower_pos_defined = True
-            continue
-
-        if gcode_line.startswith("; extrusion_width") or gcode_line.startswith("; line_width"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                parm = gcode_line[parameter_start + 1:].strip()
-
-                if len(parm) == 0:
-                    gui.log_warning("extrusion width parameter does not contain any values FULL PURGE REDUCTION will not work")
-                    gui.log_warning("Please manually set the values for default extrusion (Print Settings/Advanced/Extrusion Width to resolve")
-                    continue
-
-                if parm[-1] == "%":
-                    parm = parm.replace("%", "").strip()
-                    tmpval = float(parm)
-                    v.extrusion_width = v.nozzle_diameter * tmpval / 100.0
-                else:
-                    v.extrusion_width = float(gcode_line[parameter_start + 1:].strip())
-
-                v.tx_offset = 2 + 4 * v.extrusion_width
-                v.ty_offset = 2 + 8 * v.extrusion_width
-            continue
-
-        if gcode_line.startswith("; layer_height"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.layer_height = float(gcode_line[parameter_start + 1:].strip())
-            continue
-
-        # this next function assumes that the parameters are stored in alphabetical order
-        # so layer_height is defined BEFORE first layer height when parsing back to front
-        if gcode_line.startswith("; first_layer_height"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                value = gcode_line[parameter_start + 1:].strip()
-                if value:
-                    if value[-1] == "%":
-                        v.first_layer_height = float(value[:-1]) / 100.0 * v.layer_height
-                    else:
-                        v.first_layer_height = float(value)
-            continue
-
-        if gcode_line.startswith("; nozzle_diameter "):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                tmp = gcode_line[parameter_start + 1:].strip().split(",")
-                tmp = float(tmp[0])
-
-                v.nozzle_diameter = tmp
-            continue
-
-        if gcode_line.startswith("; start_filament_gcode ") or gcode_line.startswith("; filament_start_gcode "):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                raw_value = gcode_line[parameter_start + 1:].strip()
-                quoted_fields = re.findall(r'"([^"]*)"', raw_value)
-                fields = quoted_fields if quoted_fields else [raw_value]
-                for i, field in enumerate(fields):
-                    if i >= len(v.filament_type):
-                        break
-                    for line in field.split("\\n"):
-                        if line.startswith(";P2PP PROFILETYPEOVERRIDE="):
-                            value = line[len(";P2PP PROFILETYPEOVERRIDE="):].strip()
-                            v.filament_type[i] = value
-                            v.used_filament_types.append(value)
-                            v.used_filament_types = list(dict.fromkeys(v.used_filament_types))
-            continue
-
-        # start_gcode -> prusaslicer, machine_start_gcode -> bambu/orcaslicer
-        if gcode_line.startswith("; start_gcode ") or gcode_line.startswith("; machine_start_gcode "):
-            parameter_start = gcode_line.find("=")
-            if parameter_start == -1:
-                continue
-            gcode_value = gcode_line[parameter_start + 1:].strip()
-            lines = gcode_value.split("\\n")
-            for line in lines:
-                m = v.regex_p2pp.match(line)
-                if m:
-                    if m.group(1).startswith("MATERIAL"):
-                        from p2pp.omega import algorithm_process_material_configuration
-                        algorithm_process_material_configuration(m.group(1)[9:])
-                    else:
-                        parameters.check_config_parameters(m.group(1), m.group(2))
-
-            if v.blobster_advanced:
-                if len(v.blobster_advanced_speed) == 0:
-                    gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_SPEED parameter")
-                if len(v.blobster_advanced_fan) == 0:
-                    gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_FAN parameter")
-                if len(v.blobster_advanced_length) == 0:
-                    gui.log_warning("BLOBSTER - Advanced mode required BLOBSTER_ADVANCED_LENGTH parameter")
-
-                if len(v.blobster_advanced_speed) != len(v.blobster_advanced_fan) or len(v.blobster_advanced_speed) != len(v.blobster_advanced_length):
-                    gui.log_warning("BLOBSTER - Advanced mode - BLOBSTER_ADVANCED_LENGTH/FAN/SPEED parameter must have same number of parameters")
-
-        if gcode_line.startswith("; extruder_colour") or gcode_line.startswith("; filament_colour"):
-            is_extruder_colour = gcode_line.startswith("; extruder_colour")
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                raw_colours = gcode_line[parameter_start + 1:].strip()
-                if "#" in raw_colours:
-                    slots = split_ps_list_preserve_empty(raw_colours)
-                    if not is_extruder_colour:
-                        v.filament_count = len(slots)
-                    else:
-                        v.filament_count = max(v.filament_count, len(slots))
-                    if len(slots) > len(v.filament_color_code):
-                        v.filament_color_code.extend(["-"] * (len(slots) - len(v.filament_color_code)))
-                    for i, colour in enumerate(slots):
-                        if colour.startswith("#") and len(colour) > 1:
-                            v.filament_color_code[i] = colour[1:]
-                elif not is_extruder_colour:
-                    v.filament_count = 0
-
-        if gcode_line.startswith("; filament_diameter"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                filament_diameters = gcode_line[parameter_start + 1:].strip(" ").split(",")
-                v.filament_diameter = [1.75] * max(len(filament_diameters), 4)
-                for i in range(len(filament_diameters)):
-                    v.filament_diameter[i] = float(filament_diameters[i])
-            continue
-
-        if gcode_line.startswith("; filament_type"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                filament_string = split_ps_list(gcode_line[parameter_start + 1:].strip(" "))
-                for i in range(len(filament_string)):
-                    if i < len(v.filament_type) and v.filament_type[i] != "":
-                        filament_string[i] = v.filament_type[i]
-                if filament_string:
-                    v.filament_type = filament_string
-                    v.used_filament_types = list(dict.fromkeys(filament_string))
-
-            continue
-
-        if gcode_line.startswith("; retract_length = "):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                retracts = gcode_line[parameter_start + 1:].strip(" ").split(",")
-                _apply_retract_lengths(retracts)
-                retract_length_parsed = True
-            continue
-
-        if gcode_line.startswith("; retract_length_toolchange"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                toolchange_retracts = gcode_line[parameter_start + 1:].strip(" ").split(",")
-            continue
-
-        if "use_firmware_retraction" in gcode_line:
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                gcode_line = gcode_line[parameter_start + 1:].replace(";", "")
-                if "1" in gcode_line:
-                    gui.log_warning("Hardware retraction no longer supported")
-            continue
-
-        if "use_relative_e_distances" in gcode_line:
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                gcode_line = gcode_line[parameter_start + 1:].replace(";", "")
-                if "1" not in gcode_line:
-                    gui.log_warning("P2PP requires input file with RELATIVE extrusion")
-            continue
-
-        if gcode_line.startswith("; wiping_volumes_matrix") or gcode_line.startswith("; flush_volumes_matrix"):
-            wiping_info = []
-            _warning = False
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                raw_entries = [x.strip() for x in gcode_line[parameter_start + 1:].strip(" ").split(",") if x.strip()]
-                _warning = bool(raw_entries)
-                for entry in raw_entries:
-                    val = float(entry)
-                    if val != 140.0 and val != 0.0:
-                        _warning = False
-                    wiping_info.append(val)
-
-            if wiping_info:
-                max_wipe = max(wiping_info)
-                v.bigbrain3d_matrix_blobs = max_wipe < 20
-                if v.bigbrain3d_matrix_blobs:
-                    gui.create_emptyline()
-                    gui.create_logitem("BigBrain3D BLOB transitions detected")
-                    color_table_size = int(math.sqrt(len(wiping_info)))
-                    header = "<table><tr><th>From\\To</th>"
-                    data = ""
-                    for i in range(color_table_size):
-                        header = header + "<th>  Input {}  </th>".format(i)
-                        data = data + "<tr><th>Input {}   </th>".format(i)
-                        for j in range(color_table_size):
-                            data = data + ("<td align=center>{}</td>".format(int(wiping_info[j*color_table_size + i])))
-                        data = data + "</tr>"
-
-                    header = header + "</tr>"
-                    data = data + "</table>"
-                    gui.create_logitem(header + data)
-
-                    gui.create_emptyline()
-
-            v.wiping_info = wiping_info
-            if _warning:
-                gui.create_logitem("<b>All purge lenghths 70/70 OR 140.  Purge lengths may not have been set correctly.</b>")
-            continue
+        retract_hit, tc_retracts = _parse_single_config_line(gcode_line)
+        if retract_hit:
+            retract_length_parsed = True
+        if tc_retracts is not None:
+            toolchange_retracts = tc_retracts
 
     _finalize_config_parse(retract_length_parsed, toolchange_retracts)
