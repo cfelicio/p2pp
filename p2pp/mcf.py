@@ -450,6 +450,320 @@ def parse_gcode_first_pass():
 # SECTION Second Pass
 
 
+def _advance_layer_tracking(process_line_count):
+    try:
+        if process_line_count >= v.layer_end[0]:
+            v.last_parsed_layer += 1
+            v.layer_end.pop(0)
+            v.current_layer_is_skippable = v.skippable_layer[v.last_parsed_layer] and not v.last_parsed_layer == 0
+            if v.current_layer_is_skippable:
+                if v.last_parsed_layer == 0:
+                    v.cur_tower_z_delta += v.first_layer_height
+                else:
+                    v.cur_tower_z_delta += v.layer_height
+    except IndexError:
+        pass
+
+
+def _handle_m_command(g, current_block_class):
+    try:
+        command_num = int(g[gcode.COMMAND][1:])
+    except (ValueError, KeyError):
+        command_num = 0
+
+    if command_num in (104, 109):
+        if not v.process_temp:
+            return
+        if current_block_class not in (CLS_TOOL_PURGE, CLS_TOOL_START, CLS_TOOL_UNLOAD):
+            g[gcode.COMMENT] += " Unprocessed temp "
+            v.new_temp = gcode.get_parameter(g, gcode.S, v.current_temp)
+            v.current_temp = v.new_temp
+        else:
+            v.new_temp = gcode.get_parameter(g, gcode.S, v.current_temp)
+            if v.new_temp >= v.current_temp:
+                g[gcode.COMMAND] = "M109"
+                v.temp2_stored_command = gcode.create_commandstring(g)
+                gcode.move_to_comment(
+                    g,
+                    "--P2PP-- delayed temp rise until after purge {}-->{}".format(v.current_temp, v.new_temp),
+                )
+                v.current_temp = v.new_temp
+            else:
+                v.temp1_stored_command = gcode.create_commandstring(g)
+                gcode.move_to_comment(
+                    g,
+                    "--P2PP-- delayed temp drop until after purge {}-->{}".format(v.current_temp, v.new_temp),
+                )
+    elif command_num == 107:
+        v.saved_fanspeed = 0
+    elif command_num == 106:
+        v.saved_fanspeed = gcode.get_parameter(g, gcode.S, v.saved_fanspeed)
+    elif command_num == 221:
+        v.extrusion_multiplier = float(gcode.get_parameter(g, gcode.S, v.extrusion_multiplier * 100.0)) / 100.0
+    elif command_num == 220:
+        gcode.move_to_comment(g, "--P2PP-- Feed Rate Adjustments are removed")
+    elif command_num == 572:
+        for i in range(1, v.filament_count):
+            g[gcode.OTHER] = g[gcode.OTHER].replace("D{}".format(i), "D0")
+    elif not v.generate_M0 and g[gcode.COMMAND] == "M0":
+        gcode.move_to_comment(g, "--P2PP-- remove M0 command")
+
+
+def _handle_non_movement_command(g, current_block_class):
+    tool_match = _TOOL_CMD_RE.match(g[gcode.COMMAND])
+    if tool_match:
+        tool_num = int(tool_match.group(1))
+        if tool_num < len(v.palette_inputs_used):
+            if v.manual_filament_swap and not (v.side_wipe or v.full_purge_reduction or v.tower_delta) and (
+                v.current_tool != -1
+            ):
+                swap.swap_pause("M25")
+                swap.swap_unpause()
+            gcode_process_toolchange(tool_num)
+        else:
+            gui.log_warning("Command {} could not be processed".format(g[gcode.COMMAND]))
+
+        gcode.move_to_comment(g, "--P2PP-- Color Change")
+        v.toolchange_processed = current_block_class != CLS_NORMAL
+    elif v.klipper and g[gcode.COMMAND] == "ACTIVATE_EXTRUDER":
+        extruder = g[gcode.OTHER].strip()
+        if extruder.startswith("EXTRUDER=extruder"):
+            if len(extruder) == 17:
+                extruder_num = 0
+            else:
+                try:
+                    extruder_num = int(extruder[17:])
+                except (ValueError, IndexError):
+                    extruder_num = None
+                    gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
+
+            if extruder_num is not None:
+                gcode_process_toolchange(extruder_num)
+            gcode.move_to_comment(g, "--P2PP-- Color Change")
+            v.toolchange_processed = True
+        else:
+            gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
+    else:
+        if current_block_class == CLS_TOOL_UNLOAD and g[gcode.COMMAND] in ("G4", "M900", "M400"):
+            gcode.move_to_comment(g, "--P2PP-- tool unload")
+        if g[gcode.COMMAND] is not None and g[gcode.COMMAND].startswith("M"):
+            _handle_m_command(g, current_block_class)
+
+    gcode.issue_command(g)
+
+
+def _apply_purge_speed_limits(g):
+    if g[gcode.F] is not None:
+        g[gcode.F] = int(g[gcode.F] * 1.0 * v.purgespeedmultiplier)
+    if g[gcode.F] is not None and g[gcode.F] > v.purgetopspeed and g[gcode.E]:
+        g[gcode.F] = v.purgetopspeed
+        g[gcode.COMMENT] += " prugespeed topped"
+
+
+def _handle_tower_delta_move(g, current_block_class, classupdate):
+    if classupdate:
+        if current_block_class == CLS_TOOL_PURGE:
+            gcode.issue_command(g)
+            entertower(v.last_parsed_layer * v.layer_height + v.first_layer_height)
+            return True
+
+        if current_block_class == CLS_EMPTY and not v.towerskipped:
+            v.towerskipped = (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER and v.current_layer_is_skippable
+            if not v.towerskipped:
+                gcode.issue_command(g)
+                entertower(v.last_parsed_layer * v.layer_height + v.first_layer_height)
+                return True
+
+        if current_block_class == CLS_NORMAL and v.towerskipped:
+            gcode.issue_code("G1 Z{:.2f} F10810".format(v.current_position_z))
+            v.towerskipped = False
+
+    if current_block_class == CLS_TOOL_PURGE:
+        speed_limiter(g)
+        _apply_purge_speed_limits(g)
+
+    if v.towerskipped:
+        gcode.move_to_comment(g, "--P2PP-- tower skipped")
+        gcode.issue_command(g)
+        return True
+    return False
+
+
+def _handle_side_wipe_move(g, current_block_class, classupdate):
+    if classupdate and current_block_class == CLS_BRIM:
+        v.towerskipped = True
+        v.side_wipe_state = 0
+
+    if not v.towerskipped and (g[gcode.MOVEMENT] & 3) != 0:
+        if (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER:
+            v.towerskipped = True
+            v.side_wipe_state = 1 if (current_block_class == CLS_TOOL_PURGE) else 0
+
+    if v.towerskipped and current_block_class == CLS_NORMAL and (g[gcode.MOVEMENT] & 3) == 3:
+        if (v.bed_origin_x <= g[gcode.X] <= v.bed_max_x) and (v.bed_origin_y <= g[gcode.Y] <= v.bed_max_y):
+            v.towerskipped = False
+            v.side_wipe_state = 0
+            if v.toolchange_processed and v.side_wipe_length:
+                create_side_wipe()
+                v.toolchange_processed = False
+
+    if v.towerskipped:
+        inc = "NO_E"
+        if current_block_class in (CLS_TOOL_PURGE, CLS_ENDPURGE) or (
+            current_block_class == CLS_EMPTY and v.side_wipe_state == 1
+        ):
+            if g[gcode.EXTRUDE]:
+                v.side_wipe_length += g[gcode.E]
+                inc = "INC_E"
+        gcode.move_to_comment(g, "--P2PP-- side wipe skipped ({})".format(inc))
+        gcode.issue_command(g)
+        return True
+
+    # Before first extrusion, prime mechanical purge nozzle if enabled
+    if not v.mechpurge_hasprimed and g[gcode.EXTRUDE]:
+        if v.bigbrain3d_purge_enabled or v.blobster_purge_enabled:
+            create_side_wipe(v.mechpurge_prime_blobs * v.mechpurge_blob_size)
+        v.mechpurge_hasprimed = True
+    return False
+
+
+def _handle_full_purge_move(g, current_block_class, classupdate, intower, purge):
+    if (g[gcode.MOVEMENT] & 3) > 0:
+        intower = (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER
+
+    if classupdate:
+        if current_block_class == CLS_NORMAL:
+            v.towerskipped = False
+            purge = False
+        if current_block_class == CLS_TOOL_PURGE:
+            purge = True
+
+    if not v.towerskipped and current_block_class == CLS_EMPTY and v.current_layer_is_skippable:
+        v.towerskipped = (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER
+
+    if v.towerskipped or current_block_class in (CLS_BRIM, CLS_ENDGRID):
+        gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
+        gcode.issue_command(g)
+        return True, intower, purge
+
+    if current_block_class in (CLS_TOOL_PURGE, CLS_ENDPURGE, CLS_EMPTY):
+        if purge and g[gcode.EXTRUDE]:
+            v.side_wipe_length += g[gcode.E]
+            gcode.move_to_comment(g, "--P2PP-- full purge skipped [Included]")
+        else:
+            gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
+        gcode.issue_command(g)
+        return True, intower, purge
+
+    if v.toolchange_processed and current_block_class == CLS_NORMAL:
+        if v.side_wipe_length and (g[gcode.MOVEMENT] & 3) == 3 and not (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER:
+            if v.needpurgetower and v.side_wipe_towerdefined:
+                # PrusaSlicer 2.9+ no longer emits `; CP WIPE TOWER FIRST LAYER BRIM END`,
+                # so generate the purge tower brim before the first purge sequence.
+                v.needpurgetower = False
+                if not purgetower.solidlayer:
+                    purgetower.purge_create_layers(
+                        v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize, v.wipe_tower_ysize
+                    )
+                purgetower.purge_generate_brim()
+            purgetower.purge_generate_sequence()
+            v.full_purge_return_z = True
+            v.toolchange_processed = False
+        else:
+            gcode.move_to_comment(g, "--P2PP-- full purge skipped")
+            gcode.issue_command(g)
+            return True, intower, purge
+
+    if (g[gcode.MOVEMENT] & 11) > 8 and v.full_purge_return_z:
+        v.full_purge_return_z = False
+        gcode.issue_code("G1 Z{} F10800 ;<P2PP correct z-moves>".format(v.current_position_z))
+
+    if v.expect_retract and (g[gcode.MOVEMENT] & 3):
+        v.expect_retract = False
+        if v.retraction >= 0 and g[gcode.RETRACT]:
+            purgetower.retract(v.current_tool)
+
+    if v.retract_move and g[gcode.RETRACT]:
+        g[gcode.X] = v.retract_x
+        g[gcode.Y] = v.retract_y
+        g[gcode.MOVEMENT] |= 3
+        v.retract_move = False
+        if v.retraction <= -v.retract_length[v.current_tool]:
+            gcode.move_to_comment(g, "--P2PP-- Double Retract")
+        else:
+            v.retraction += g[gcode.E]
+
+    if intower:
+        gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
+        gcode.issue_command(g)
+        return True, intower, purge
+
+    return False, intower, purge
+
+
+def _handle_no_tower_move(g, current_block_class):
+    if current_block_class in (CLS_TOOL_PURGE, CLS_EMPTY) and g[gcode.E]:
+        if v.acc_ping_left <= 0:
+            pings.check_accessorymode_first()
+
+    if current_block_class == CLS_TOOL_PURGE:
+        speed_limiter(g)
+
+    if v.toolchange_processed:
+        if v.temp2_stored_command != "":
+            wait_location = calculate_temp_wait_position()
+            gcode.issue_code(
+                "G1 X{:.3f} Y{:.3f} F8640; temp wait position\n".format(wait_location[0], wait_location[1])
+            )
+            gcode.issue_code(v.temp2_stored_command)
+            v.temp2_stored_command = ""
+
+        gcode.issue_code("G1 F8640 ; correct speed")
+        gcode.issue_command(g)
+        if v.wipe_remove_sparse_layers:
+            gcode.issue_code(
+                "G1 X{}  Y{} F8640 ;P2PP Position XY to avoid tower crash".format(
+                    v.current_position_x, v.current_position_y
+                )
+            )
+        v.z_correction = v.current_position_z
+        v.toolchange_processed = False
+        return True
+
+    if current_block_class == CLS_TOOL_PURGE:
+        _apply_purge_speed_limits(g)
+    return False
+
+
+def _handle_retraction_and_z_alignment(g, current_block_class):
+    if g[gcode.UNRETRACT]:
+        g[gcode.E] = min(-v.retraction, g[gcode.E])
+        v.retraction += g[gcode.E]
+    elif g[gcode.RETRACT]:
+        v.retraction += g[gcode.E]
+    elif (g[gcode.MOVEMENT] & 3) and g[gcode.EXTRUDE]:
+        if v.z_correction is not None or v.retraction < -0.01:
+            if v.z_correction is None:
+                v.z_correction = v.current_position_z
+            z_cor = "G1 Z{} ;>P2PP correct z-moves<".format(min(v.current_position_z, v.z_correction))
+
+            if current_block_class == CLS_TOOL_START:
+                gcode.issue_command(g)
+            gcode.issue_code(";P2PP START Z/E alignment processing")
+            if v.z_correction is not None:
+                gcode.issue_code(z_cor)
+                v.z_correction = None
+            if v.retraction < -0.01:
+                purgetower.unretract(v.retraction, -1, ";--- P2PP --- fixup retracts")
+            gcode.issue_code(
+                "G1 F{} ; P2PP Correct for speed, top to PURGETOPSPEED".format(min(v.purgetopspeed, v.keep_speed))
+            )
+            if current_block_class == CLS_TOOL_START:
+                return gcode.create_command(";P2PP END Z/E alignment processing")
+            gcode.issue_code(";P2PP END Z/E alignment processing")
+    return g
+
+
 def parse_gcode_second_pass():
     idx = 0
     intower = False
@@ -467,25 +781,10 @@ def parse_gcode_second_pass():
         v.material_extruded_per_color[v.current_tool] = v.firmwarepurge
 
     for process_line_count in range(total_line_count):
-
-        try:
-            if process_line_count >= v.layer_end[0]:
-                v.last_parsed_layer += 1
-                v.layer_end.pop(0)
-                v.current_layer_is_skippable = v.skippable_layer[v.last_parsed_layer] and not v.last_parsed_layer == 0
-                if v.current_layer_is_skippable:
-                    if v.last_parsed_layer == 0:
-                        v.cur_tower_z_delta += v.first_layer_height
-                    else:
-                        v.cur_tower_z_delta += v.layer_height
-        except IndexError:
-            pass
+        _advance_layer_tracking(process_line_count)
 
         g = v.parsed_gcode[idx]
-
-        idx = idx + 1
-
-        # ----- MEMORY MANAGEMENT - when 100K lines are processed, remove the top of the list
+        idx += 1
 
         if idx > 100000:
             v.parsed_gcode = v.parsed_gcode[idx:]
@@ -496,404 +795,78 @@ def parse_gcode_second_pass():
 
         current_block_class = g[gcode.CLASS]
 
-        # ---- FIRST SECTION HANDLES DELAYED TEMPERATURE COMMANDS ----
-
-        if current_block_class not in [CLS_TOOL_PURGE, CLS_TOOL_START,
-                                       CLS_TOOL_UNLOAD] and v.current_temp != v.new_temp:
+        if current_block_class not in (CLS_TOOL_PURGE, CLS_TOOL_START, CLS_TOOL_UNLOAD) and v.current_temp != v.new_temp:
             gcode.issue_code(v.temp1_stored_command)
             v.temp1_stored_command = ""
 
-        # BLOCK Added 27/11/2021 - PS2.4 - P3 - showing lines between print and tower
         if current_block_class != v.previous_block_classification and not v.side_wipe and not v.full_purge_reduction:
-            if v.previous_block_classification == CLS_TOOL_UNLOAD:
-                if v.restore_move_point:
-                    v.restore_move_point = False
-                    gcode.issue_code(
-                        "G1 X{:0.3f} Y{:0.3f} F8640 ; P2PP positional alignment".format(v.current_position_x,
-                                                                                        v.current_position_y))
-                    gcode.issue_code(
-                        "G1 Z{:0.3f} F8640 ; P2PP positional alignment".format(v.current_position_z))
-        # BLOCK END
-
-        # ---- SECOND SECTION HANDLES COMMENTS AND NONE-MOVEMENT COMMANDS ----
+            if v.previous_block_classification == CLS_TOOL_UNLOAD and v.restore_move_point:
+                v.restore_move_point = False
+                gcode.issue_code(
+                    "G1 X{:0.3f} Y{:0.3f} F8640 ; P2PP positional alignment".format(
+                        v.current_position_x, v.current_position_y
+                    )
+                )
+                gcode.issue_code("G1 Z{:0.3f} F8640 ; P2PP positional alignment".format(v.current_position_z))
 
         if g[gcode.COMMAND] is None:
             if v.disable_z and g[gcode.COMMENT].endswith("END"):
                 v.disable_z = False
-
             if v.needpurgetower and g[gcode.COMMENT].endswith("BRIM END"):
                 v.needpurgetower = False
-                purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize,
-                                               v.wipe_tower_ysize)
+                purgetower.purge_create_layers(
+                    v.wipe_tower_info_minx, v.wipe_tower_info_miny, v.wipe_tower_xsize, v.wipe_tower_ysize
+                )
                 purgetower.purge_generate_brim()
                 v.toolchange_processed = False
             gcode.issue_command(g)
             continue
 
-        elif g[gcode.MOVEMENT] == 0:
-
-            tool_match = _TOOL_CMD_RE.match(g[gcode.COMMAND])
-            if tool_match:
-                tool_num = int(tool_match.group(1))
-                if tool_num < len(v.palette_inputs_used):
-                    if v.manual_filament_swap and not (v.side_wipe or v.full_purge_reduction or v.tower_delta) and (
-                            v.current_tool != -1):
-                        swap.swap_pause("M25")
-                        swap.swap_unpause()
-
-                    gcode_process_toolchange(tool_num)
-                else:
-                    gui.log_warning("Command {} could not be processed".format(g[gcode.COMMAND]))
-
-                gcode.move_to_comment(g, "--P2PP-- Color Change")
-
-                v.toolchange_processed = (current_block_class != CLS_NORMAL)
-
-            elif v.klipper and g[gcode.COMMAND] == "ACTIVATE_EXTRUDER":
-
-                extruder = g[gcode.OTHER].strip()
-
-                if extruder.startswith("EXTRUDER=extruder"):
-                    if len(extruder) == 17:
-                        extruder_num = 0
-                    else:
-                        try:
-                            extruder_num = int(extruder[17:])
-                        except (ValueError, IndexError):
-                            extruder_num = None
-                            gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
-
-                    if extruder_num is not None:
-                        gcode_process_toolchange(extruder_num)
-
-                    gcode.move_to_comment(g, "--P2PP-- Color Change")
-                    v.toolchange_processed = True
-                else:
-                    gui.log_warning("KLIPPER - Named extruders are not supported ({})".format(extruder))
-            else:
-                if current_block_class == CLS_TOOL_UNLOAD:
-                    if g[gcode.COMMAND] in ["G4", "M900", "M400"]:
-                        gcode.move_to_comment(g, "--P2PP-- tool unload")
-
-                if g[gcode.COMMAND] is not None and g[gcode.COMMAND].startswith('M'):
-                    try:
-                        command_num = int(g[gcode.COMMAND][1:])
-                    except (ValueError, KeyError):
-                        command_num = 0
-
-                    if command_num in [104, 109]:
-                        if v.process_temp:
-                            if current_block_class not in [CLS_TOOL_PURGE, CLS_TOOL_START,
-                                                           CLS_TOOL_UNLOAD]:
-                                g[gcode.COMMENT] += " Unprocessed temp "
-                                v.new_temp = gcode.get_parameter(g, gcode.S, v.current_temp)
-                                v.current_temp = v.new_temp
-                            else:
-                                v.new_temp = gcode.get_parameter(g, gcode.S, v.current_temp)
-                                if v.new_temp >= v.current_temp:
-                                    g[gcode.COMMAND] = "M109"
-                                    v.temp2_stored_command = gcode.create_commandstring(g)
-                                    gcode.move_to_comment(g,
-                                                          "--P2PP-- delayed temp rise until after purge {}-->{}".format(
-                                                              v.current_temp,
-                                                              v.new_temp))
-                                    v.current_temp = v.new_temp
-
-                                else:
-                                    v.temp1_stored_command = gcode.create_commandstring(g)
-                                    gcode.move_to_comment(g,
-                                                          "--P2PP-- delayed temp drop until after purge {}-->{}".format(
-                                                              v.current_temp,
-                                                              v.new_temp))
-                    elif command_num == 107:
-                        v.saved_fanspeed = 0
-
-                    elif command_num == 106:
-                        v.saved_fanspeed = gcode.get_parameter(g, gcode.S, v.saved_fanspeed)
-
-                    elif command_num == 221:
-                        v.extrusion_multiplier = float(
-                            gcode.get_parameter(g, gcode.S, v.extrusion_multiplier * 100.0)) / 100.0
-
-                    elif command_num == 220:
-                        gcode.move_to_comment(g, "--P2PP-- Feed Rate Adjustments are removed")
-
-                    elif command_num == 572:
-                        for i in range(1, v.filament_count):
-                            g[gcode.OTHER] = g[gcode.OTHER].replace("D{}".format(i), "D0")
-
-                    elif not v.generate_M0 and g[gcode.COMMAND] == "M0":
-                        gcode.move_to_comment(g, "--P2PP-- remove M0 command")
-
-            gcode.issue_command(g)
+        if g[gcode.MOVEMENT] == 0:
+            _handle_non_movement_command(g, current_block_class)
             continue
 
-        classupdate = not current_block_class == v.previous_block_classification
+        classupdate = current_block_class != v.previous_block_classification
         v.previous_block_classification = current_block_class
-
-        # ---- AS OF HERE ONLY MOVEMENT COMMANDS ----
 
         if g[gcode.MOVEMENT] & 1:
             v.purge_keep_x = g[gcode.X]
             v.current_position_x = g[gcode.X]
-
         if g[gcode.MOVEMENT] & 2:
             v.purge_keep_y = g[gcode.Y]
             v.current_position_y = g[gcode.Y]
-
         if g[gcode.MOVEMENT] & 4:
             if v.disable_z:
                 gcode.move_to_comment(g, "-- P2PP - invalid move in delta tower")
                 gcode.issue_command(g)
                 continue
-            else:
-                v.current_position_z = g[gcode.Z]
-                g[gcode.COMMENT]= ";recorded Z={}".format(v.current_position_z)
-
+            v.current_position_z = g[gcode.Z]
+            g[gcode.COMMENT] = ";recorded Z={}".format(v.current_position_z)
         if g[gcode.MOVEMENT] & 16:
             v.keep_speed = g[gcode.F]
 
-        # this goes for all situations: START and UNLOAD are not needed
-        if current_block_class in [CLS_TOOL_START, CLS_TOOL_UNLOAD]:
-            # BLOCK Added 27/11/2021 - PS2.4 - P3 - showinf lines between print and tower
+        if current_block_class in (CLS_TOOL_START, CLS_TOOL_UNLOAD):
             if not (v.side_wipe or v.full_purge_reduction):
                 v.restore_move_point = True
-            # BLOCK END
             gcode.move_to_comment(g, "--P2PP-- tool unload")
             gcode.issue_command(g)
             continue
 
-        # --------------------- TOWER DELTA PROCESSING
         if v.tower_delta:
-
-            if classupdate:
-
-                if current_block_class == CLS_TOOL_PURGE:
-                    gcode.issue_command(g)
-                    entertower(v.last_parsed_layer * v.layer_height + v.first_layer_height)
-                    continue
-
-                if current_block_class == CLS_EMPTY and not v.towerskipped:
-
-                    v.towerskipped = (g[
-                                          gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER and v.current_layer_is_skippable
-
-                    if not v.towerskipped:
-                        gcode.issue_command(g)
-                        entertower(v.last_parsed_layer * v.layer_height + v.first_layer_height)
-                        continue
-
-                if current_block_class == CLS_NORMAL:
-                    if v.towerskipped:
-                        gcode.issue_code("G1 Z{:.2f} F10810".format(v.current_position_z))
-                        v.towerskipped = False
-
-            if current_block_class == CLS_TOOL_PURGE:
-                speed_limiter(g)
-
-            if current_block_class == CLS_TOOL_PURGE:
-                if g[gcode.F] is not None:
-                    g[gcode.F] = int(g[gcode.F] * 1.0 * v.purgespeedmultiplier)
-                if g[gcode.F] is not None and g[gcode.F] > v.purgetopspeed and g[gcode.E]:
-                    g[gcode.F] = v.purgetopspeed
-                    g[gcode.COMMENT] += " prugespeed topped"
-
-            if v.towerskipped:
-                gcode.move_to_comment(g, "--P2PP-- tower skipped")
-                gcode.issue_command(g)
+            if _handle_tower_delta_move(g, current_block_class, classupdate):
                 continue
-        # --------------------- SIDE WIPE PROCESSING
         elif v.side_wipe:
-
-            if classupdate:
-
-                if current_block_class == CLS_BRIM:
-                    v.towerskipped = True
-                    v.side_wipe_state = 0
-
-            if not v.towerskipped and (g[gcode.MOVEMENT] & 3) != 0:
-                if (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER:
-                    v.towerskipped = True
-                    v.side_wipe_state = 1 if (current_block_class == CLS_TOOL_PURGE) else 0
-
-            if v.towerskipped and current_block_class == CLS_NORMAL and (g[gcode.MOVEMENT] & 3) == 3:
-                if (v.bed_origin_x <= g[gcode.X] <= v.bed_max_x) and (v.bed_origin_y <= g[gcode.Y] <= v.bed_max_y):
-                    v.towerskipped = False
-                    v.side_wipe_state = 0
-                    if v.toolchange_processed and v.side_wipe_length:
-                        create_side_wipe()
-                        v.toolchange_processed = False
-
-            if v.towerskipped:
-                inc = "NO_E"
-                if current_block_class in [CLS_TOOL_PURGE, CLS_ENDPURGE] or (
-                        current_block_class == CLS_EMPTY and v.side_wipe_state == 1):
-                    if g[gcode.EXTRUDE]:
-                        v.side_wipe_length += g[gcode.E]
-                        inc = "INC_E"
-
-                gcode.move_to_comment(g, "--P2PP-- side wipe skipped ({})".format(inc))
-                gcode.issue_command(g)
+            if _handle_side_wipe_move(g, current_block_class, classupdate):
                 continue
-
-            # for PS2.4
-            # before first extrusion prime the nozzle
-            if not v.mechpurge_hasprimed and g[gcode.EXTRUDE]:
-                if v.bigbrain3d_purge_enabled or v.blobster_purge_enabled:
-                    create_side_wipe(v.mechpurge_prime_blobs * v.mechpurge_blob_size)
-                v.mechpurge_hasprimed = True
-
-        # --------------------- FULL PURGE PROCESSING
         elif v.full_purge_reduction:
-
-            if (g[gcode.MOVEMENT] & 3) > 0:  # if there is a movement
-                intower = (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER
-
-            if classupdate:
-
-                if current_block_class == CLS_NORMAL:
-                    v.towerskipped = False
-                    purge = False
-
-                if current_block_class == CLS_TOOL_PURGE:
-                    purge = True
-
-            if not v.towerskipped and current_block_class == CLS_EMPTY and v.current_layer_is_skippable:
-                v.towerskipped = (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER
-
-            if v.towerskipped or current_block_class in [CLS_BRIM, CLS_ENDGRID]:
-                gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
-                gcode.issue_command(g)
+            consumed, intower, purge = _handle_full_purge_move(g, current_block_class, classupdate, intower, purge)
+            if consumed:
                 continue
-
-            if current_block_class in [CLS_TOOL_PURGE, CLS_ENDPURGE, CLS_EMPTY]:
-
-                if purge and g[gcode.EXTRUDE]:
-                    v.side_wipe_length += g[gcode.E]
-                    gcode.move_to_comment(g, "--P2PP-- full purge skipped [Included]")
-                else:
-                    gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
-                gcode.issue_command(g)
-                continue
-
-            if v.toolchange_processed and current_block_class == CLS_NORMAL:
-                if v.side_wipe_length and (g[gcode.MOVEMENT] & 3) == 3 and not (g[gcode.MOVEMENT] & gcode.INTOWER) == gcode.INTOWER:
-                    if v.needpurgetower and v.side_wipe_towerdefined:
-                        # PrusaSlicer 2.9+ no longer emits `; CP WIPE TOWER FIRST LAYER BRIM END`,
-                        # so generate the purge tower brim before the first purge sequence.
-                        v.needpurgetower = False
-                        if not purgetower.solidlayer:
-                            purgetower.purge_create_layers(v.wipe_tower_info_minx, v.wipe_tower_info_miny,
-                                                           v.wipe_tower_xsize, v.wipe_tower_ysize)
-                        purgetower.purge_generate_brim()
-                    purgetower.purge_generate_sequence()
-                    v.full_purge_return_z = True
-                    v.toolchange_processed = False
-
-                    # do not issue code here as the next code might require further processing such as retractioncorrection
-                else:
-                    gcode.move_to_comment(g, "--P2PP-- full purge skipped")
-                    gcode.issue_command(g)
-                    continue
-
-            if (g[gcode.MOVEMENT] & 11) > 8:  #moving extrusion
-                if v.full_purge_return_z:
-                    v.full_purge_return_z = False
-                    gcode.issue_code("G1 Z{} F10800 ;<P2PP correct z-moves>".format(v.current_position_z))
-
-            if v.expect_retract and (g[gcode.MOVEMENT] & 3):
-                v.expect_retract = False
-                if v.retraction >= 0 and g[gcode.RETRACT]:
-                    purgetower.retract(v.current_tool)
-
-            if v.retract_move and g[gcode.RETRACT]:
-                g[gcode.X] = v.retract_x
-                g[gcode.Y] = v.retract_y
-                g[gcode.MOVEMENT] |= 3
-                v.retract_move = False
-
-                if v.retraction <= - v.retract_length[v.current_tool]:
-                    gcode.move_to_comment(g, "--P2PP-- Double Retract")
-                else:
-                    v.retraction += g[gcode.E]
-
-            if intower:
-                gcode.move_to_comment(g, "--P2PP-- full purge skipped [Excluded]")
-                gcode.issue_command(g)
-                continue
-
-        # --------------------- NO TOWER PROCESSING
         else:
-
-            if current_block_class in [CLS_TOOL_PURGE, CLS_EMPTY] and g[gcode.E]:
-                if v.acc_ping_left <= 0:
-                    pings.check_accessorymode_first()
-
-            # TOEE - Added to limit the speed of the extrusions during purge to defined WIPEFEEDRATE
-            if current_block_class == CLS_TOOL_PURGE:
-                speed_limiter(g)
-
-            if v.toolchange_processed:
-                if v.temp2_stored_command != "":
-                    wait_location = calculate_temp_wait_position()
-                    gcode.issue_code(
-                        "G1 X{:.3f} Y{:.3f} F8640; temp wait position\n".format(wait_location[0], wait_location[1]))
-                    gcode.issue_code(v.temp2_stored_command)
-                    v.temp2_stored_command = ""
-
-                gcode.issue_code("G1 F8640 ; correct speed")
-                gcode.issue_command(g)
-                if v.wipe_remove_sparse_layers:
-                    gcode.issue_code(
-                        "G1 X{}  Y{} F8640 ;P2PP Position XY to avoid tower crash".format(v.current_position_x,
-                                                                                          v.current_position_y))
-                v.z_correction = v.current_position_z
-
-                v.toolchange_processed = False
+            if _handle_no_tower_move(g, current_block_class):
                 continue
 
-            if current_block_class == CLS_TOOL_PURGE:
-                if g[gcode.F] is not None:
-                    g[gcode.F] = int(g[gcode.F] * 1.0 * v.purgespeedmultiplier)
-                if g[gcode.F] is not None and g[gcode.F] > v.purgetopspeed and g[gcode.E]:
-                    g[gcode.F] = v.purgetopspeed
-                    g[gcode.COMMENT] += " prugespeed topped"
-
-        # --------------------- GLOBAL PROCESSING
-
-        if g[gcode.UNRETRACT]:
-            g[gcode.E] = min(-v.retraction, g[gcode.E])
-            v.retraction += g[gcode.E]
-        elif g[gcode.RETRACT]:
-            v.retraction += g[gcode.E]
-        elif (g[gcode.MOVEMENT] & 3) and g[gcode.EXTRUDE]:
-            if v.z_correction is not None or v.retraction < -0.01:
-
-                if v.z_correction is None:
-                    v.z_correction = v.current_position_z
-                z_cor = "G1 Z{} ;>P2PP correct z-moves<".format(min(v.current_position_z, v.z_correction))
-
-                if current_block_class != CLS_TOOL_START:
-                    gcode.issue_code(";P2PP START Z/E alignment processing")
-                    if v.z_correction is not None:
-                        gcode.issue_code(z_cor)
-                        v.z_correction = None
-                    if v.retraction < -0.01:
-                        purgetower.unretract(v.retraction, -1, ";--- P2PP --- fixup retracts")
-                    gcode.issue_code("G1 F{} ; P2PP Correct for speed, top to PURGETOPSPEED".format(min(v.purgetopspeed, v.keep_speed)))
-                    gcode.issue_code(";P2PP END Z/E alignment processing")
-                else:
-                    gcode.issue_command(g)
-                    gcode.issue_code(";P2PP START Z/E alignment processing")
-                    if v.z_correction is not None:
-                        gcode.issue_code(z_cor)
-                        v.z_correction = None
-                    if v.retraction < -0.01:
-                        purgetower.unretract(v.retraction, -1, ";--- P2PP --- fixup retracts")
-                    gcode.issue_code("G1 F{} ; P2PP Correct for speed, top to PURGETOPSPEED".format(min(v.purgetopspeed, v.keep_speed)))
-                    g = gcode.create_command(";P2PP END Z/E alignment processing")
-
-        # --------------------- PING PROCESSING
+        g = _handle_retraction_and_z_alignment(g, current_block_class)
 
         if v.accessory_mode and g[gcode.EXTRUDE]:
             if not pings.check_accessorymode_second(g[gcode.E], g):
@@ -1018,55 +991,8 @@ def p2pp_process_file_cli(input_file, output_file):
     return ok
 
 
-def p2pp_process_file(input_file, output_file):
-    v.reset_run_state()
-    v.version = version.Version
-    purgetower.reset_state()
-    swap.warning = True
-    starttime = time.time()
-
-    if output_file is None:
-        output_file = input_file
-
-    # get the base name from the environment variable if available....
-    # check for P3 that output is written to file at this point.
-    # check for P3 that the output file is named mcfx
-
-    try:
-        basename = os.environ["SLIC3R_PP_OUTPUT_NAME"]
-        pathname = os.path.dirname(basename)
-        maffile = basename
-        mybasename = os.path.basename(basename)
-        p3_check_basename = mybasename
-
-    # if any the retrieval of this information fails, the good old way is used
-
-    except KeyError:
-        maffile = output_file
-        basename = os.path.basename(input_file)
-        mybasename = basename
-        pathname = os.path.dirname(input_file)
-        p3_check_basename = os.path.basename(output_file)
-
-    # SLIC3R_PP_HOST holds the export target type ("File", "PrusaLink", "OctoPrint", ...),
-    # never the output file name; it may also be missing entirely. The Palette 3
-    # output-name checks therefore must not depend on it being defined together with
-    # SLIC3R_PP_OUTPUT_NAME, and the .mcfx extension check runs against the output name.
-
-    host = os.environ.get("SLIC3R_PP_HOST")
-
-    gui.setfilename(basename)
-
-    # Determine the task name for this print form the filename without any extensions.
-    _task_name = os.path.splitext(mybasename)[0].replace(" ", "_")
-    _task_name = _task_name.replace(".mcfx", "")
-    _task_name = _task_name.replace(".mafx", "")
-    _task_name = _task_name.replace(".mcf", "")
-    _task_name = _task_name.replace(".gcode", "")
-
-    gui.app.sync()
-
-    # Read the input file (detect binary G-code .bgcode before UTF-8 decoding)
+def _read_input_gcode(input_file):
+    """Read ASCII UTF-8 G-code lines; return False on binary .bgcode or I/O error."""
     try:
         with open(input_file, "rb") as probe:
             magic = probe.read(4)
@@ -1077,36 +1003,179 @@ def p2pp_process_file(input_file, output_file):
                 "(Printer Settings -> General -> Firmware) and re-slice."
             )
             return False
-        with open(input_file, encoding='utf-8') as opf:
+        with open(input_file, encoding="utf-8") as opf:
             gui.create_logitem("Reading File " + input_file)
             gui.progress_string(1)
             v.input_gcode = [item.strip() for item in opf.readlines()]
-
+        return True
     except (OSError, MemoryError, UnicodeDecodeError):
         gui.log_warning(
             "Error Reading: '{}' (ensure it is a valid UTF-8 ASCII G-code file, not binary .bgcode)".format(input_file)
         )
         return False
 
+
+def _write_atomic_zip(target_path, members):
+    archive_dir = os.path.dirname(os.path.abspath(target_path))
+    fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=archive_dir)
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zipf:
+            for src_path, arcname in members:
+                zipf.write(src_path, arcname)
+        os.replace(tmp_zip, target_path)
+    except BaseException:
+        if os.path.exists(tmp_zip):
+            os.unlink(tmp_zip)
+        raise
+
+
+def _write_gcode_stream(gcode_target, header):
+    with open(gcode_target, "wb") as opf:
+        if not v.accessory_mode and not v.palette3:
+            for line in header:
+                opf.write(line.encode("utf8"))
+            opf.write(
+                ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode(
+                    "utf8"
+                )
+            )
+            opf.write("T0\n".encode("utf8"))
+        else:
+            opf.write(
+                ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode(
+                    "utf8"
+                )
+            )
+
+        if v.splice_offset == 0:
+            gui.log_warning("SPLICE_OFFSET not defined")
+        for line in v.processed_gcode:
+            try:
+                opf.write(line.encode("utf8"))
+            except OSError:
+                gui.log_warning("Line : {} could not be written to output".format(line))
+            opf.write(b"\n")
+
+
+def _write_p3_archive(stage_dir, gcode_target, output_file, maffile):
+    meta, palette = header_generate_omega_palette3(None)
+
+    meta_file = os.path.join(stage_dir, "meta.json")
+    palette_file = os.path.join(stage_dir, "palette.json")
+    im_file = os.path.join(stage_dir, "thumbnail.png")
+
+    gui.create_logitem("Generating Palette 3 output files")
+    with open(meta_file, "wb") as mf:
+        mf.write(str(meta).encode("ascii"))
+    with open(palette_file, "wb") as pa:
+        pa.write(str(palette).encode("ascii"))
+    with open(im_file, "wb") as im:
+        if len(v.p3_thumbnail_data) == 0:
+            gui.log_warning("Thumbnail Info missing (Printer Settings/General/Firmware/G-Code Thumbnail")
+        try:
+            im.write(base64.b64decode(v.p3_thumbnail_data))
+        except (binascii.Error, ValueError):
+            gui.log_warning("Error in Thumbnail... could not generate preview")
+
+    if v.accessory_mode:
+        maffile = (maffile + ".mafx").replace(".gcode", "").replace(".mcfx", "")
+        gui.create_logitem("Generating PALETTE MAFX file: " + maffile)
+        _write_atomic_zip(
+            maffile,
+            ((meta_file, "meta.json"), (palette_file, "palette.json"), (im_file, "thumbnail.png")),
+        )
+    else:
+        _write_atomic_zip(
+            output_file,
+            (
+                (meta_file, "meta.json"),
+                (palette_file, "palette.json"),
+                (gcode_target, "print.gcode"),
+                (im_file, "thumbnail.png"),
+            ),
+        )
+    return maffile
+
+
+def _write_legacy_accessory_file(maffile, pathname, header):
+    pre, _ext = os.path.splitext(maffile)
+    maffile = pre + (".msf" if v.palette_plus else ".maf")
+    maffile = os.path.join(pathname, os.path.basename(maffile))
+
+    gui.create_logitem("Generating PALETTE MAF/MSF file: " + maffile)
+    with open(maffile, "wb") as maf:
+        for h in header:
+            maf.write(str(h).strip("\r\n").encode("ascii"))
+            maf.write(b"\r\n")
+
+
+def _handle_p3_upload(output_file, maffile):
+    tgtsuffix = ".mafx" if v.accessory_mode else ".mcfx"
+    localfile = maffile if v.accessory_mode else output_file
+
+    try:
+        filename = os.path.basename(os.environ["SLIC3R_PP_OUTPUT_NAME"])
+        if filename.endswith(".gcode"):
+            filename = filename.replace(".gcode", tgtsuffix)
+        filename = filename.replace(" ", "_")
+    except (TypeError, KeyError):
+        filename = "output" + tgtsuffix
+
+    upload.uploadfile(localfile, filename)
+
+
+def p2pp_process_file(input_file, output_file):
+    v.reset_run_state()
+    v.version = version.Version
+    purgetower.reset_state()
+    swap.warning = True
+    starttime = time.time()
+
+    if output_file is None:
+        output_file = input_file
+
+    try:
+        basename = os.environ["SLIC3R_PP_OUTPUT_NAME"]
+        pathname = os.path.dirname(basename)
+        maffile = basename
+        mybasename = os.path.basename(basename)
+        p3_check_basename = mybasename
+    except KeyError:
+        maffile = output_file
+        basename = os.path.basename(input_file)
+        mybasename = basename
+        pathname = os.path.dirname(input_file)
+        p3_check_basename = os.path.basename(output_file)
+
+    host = os.environ.get("SLIC3R_PP_HOST")
+    gui.setfilename(basename)
+
+    _task_name = os.path.splitext(mybasename)[0].replace(" ", "_")
+    for suffix in (".mcfx", ".mafx", ".mcf", ".gcode"):
+        _task_name = _task_name.replace(suffix, "")
+
+    gui.app.sync()
+
+    if not _read_input_gcode(input_file):
+        return False
+
     gui.create_logitem("Analyzing Prusa Slicer Configuration")
     gui.progress_string(2)
+    parse_config_parameters()
 
-    parse_config_parameters()  # Parse the Prusa Slicer  and P2PP Config Parameters
-
-    # Palette 3 output-name checks: only valid after config parsing, since that
-    # is what sets v.palette3 (issue #77).
+    # Palette 3 output-name checks: only valid after config parsing sets v.palette3 (issue #77).
     if v.palette3:
         for warning in v.p3_output_name_warnings(host, p3_check_basename):
             gui.log_warning(warning)
 
-    # Write the unprocessed file
     if v.save_unprocessed:
         pre, ext = os.path.splitext(input_file)
         of = pre + "_unprocessed" + ext
         gui.create_logitem("Saving unpocessed code to: " + of)
         with open(of, "wb") as opf:
             for line in v.input_gcode:
-                opf.write(line.encode('utf8'))
+                opf.write(line.encode("utf8"))
                 opf.write(b"\n")
 
     gui.progress_string(4)
@@ -1122,10 +1191,7 @@ def p2pp_process_file(input_file, output_file):
     v.processtime = time.time() - starttime
 
     omega_result = header_generate_omega(_task_name)
-    header = omega_result['header'] + omega_result['summary'] + omega_result['warnings']
-
-    # write the output file
-    ######################
+    header = omega_result["header"] + omega_result["summary"] + omega_result["warnings"]
 
     stage_parent = os.path.dirname(os.path.abspath(output_file))
     stage_ctx = (
@@ -1142,133 +1208,29 @@ def p2pp_process_file(input_file, output_file):
             gcode_target = output_file
             gui.create_logitem("Generating GCODE file: (temp location, PS will move) " + output_file)
 
-        with open(gcode_target, "wb") as opf:
-            if not v.accessory_mode and not v.palette3:
-                for line in header:
-                    opf.write(line.encode('utf8'))
-                opf.write(
-                    ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-                opf.write("T0\n".encode('utf8'))
-            else:
-                opf.write(
-                    ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-
-            if v.splice_offset == 0:
-                gui.log_warning("SPLICE_OFFSET not defined")
-            for line in v.processed_gcode:
-                try:
-                    opf.write(line.encode('utf8'))
-                except OSError:
-                    gui.log_warning("Line : {} could not be written to output".format(line))
-                opf.write("\n".encode('utf8'))
+        _write_gcode_stream(gcode_target, header)
 
         if v.palette3:
-            meta, palette = header_generate_omega_palette3(None)
+            maffile = _write_p3_archive(stage_dir, gcode_target, output_file, maffile)
 
-            meta_file = os.path.join(stage_dir, "meta.json")
-            palette_file = os.path.join(stage_dir, "palette.json")
-            im_file = os.path.join(stage_dir, "thumbnail.png")
-
-            gui.create_logitem("Generating Palette 3 output files")
-            with open(meta_file, 'wb') as mf:
-                mf.write(str(meta).encode('ascii'))
-
-            with open(palette_file, 'wb') as pa:
-                pa.write(str(palette).encode('ascii'))
-
-            with open(im_file, "wb") as im:
-                if len(v.p3_thumbnail_data) == 0:
-                    gui.log_warning("Thumbnail Info missing (Printer Settings/General/Firmware/G-Code Thumbnail")
-                try:
-                    im.write(base64.b64decode(v.p3_thumbnail_data))
-                except (binascii.Error, ValueError):
-                    gui.log_warning("Error in Thumbnail... could not generate preview")
-
-            if v.accessory_mode:
-                maffile = maffile + ".mafx"
-                maffile = maffile.replace(".gcode", "")
-                maffile = maffile.replace(".mcfx", "")
-                gui.create_logitem("Generating PALETTE MAFX file: " + maffile)
-                archive_dir = os.path.dirname(os.path.abspath(maffile))
-                fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=archive_dir)
-                os.close(fd)
-                try:
-                    with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as zipf:
-                        zipf.write(meta_file, "meta.json")
-                        zipf.write(palette_file, "palette.json")
-                        zipf.write(im_file, "thumbnail.png")
-                    os.replace(tmp_zip, maffile)
-                except BaseException:
-                    if os.path.exists(tmp_zip):
-                        os.unlink(tmp_zip)
-                    raise
-            else:
-                fd, tmp_zip = tempfile.mkstemp(prefix=".p2pp_", suffix=".tmp", dir=stage_parent)
-                os.close(fd)
-                try:
-                    with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as zipf:
-                        zipf.write(meta_file, "meta.json")
-                        zipf.write(palette_file, "palette.json")
-                        zipf.write(gcode_target, "print.gcode")
-                        zipf.write(im_file, "thumbnail.png")
-                    os.replace(tmp_zip, output_file)
-                except BaseException:
-                    if os.path.exists(tmp_zip):
-                        os.unlink(tmp_zip)
-                    raise
-
-    # 22/02/2022 added accessory mode for palette 3
     if v.accessory_mode and not v.palette3:
+        _write_legacy_accessory_file(maffile, pathname, header)
 
-        pre, ext = os.path.splitext(maffile)
-        if v.palette_plus:
-            maffile = pre + ".msf"
-        else:
-            maffile = pre + ".maf"
-
-        maffile = os.path.basename(maffile)
-        maffile = os.path.join(pathname, maffile)
-
-        gui.create_logitem("Generating PALETTE MAF/MSF file: " + maffile)
-
-        with open(maffile, 'wb') as maf:
-            for h in header:
-                h = str(h).strip("\r\n")
-                maf.write(h.encode('ascii'))
-                maf.write(b"\r\n")
-
-    gui.print_summary(omega_result['summary'])
-
+    gui.print_summary(omega_result["summary"])
     gui.progress_string(101)
 
     if v.palette3:
         gui.create_logitem(
-            "===========================================================================================", "green")
+            "===========================================================================================", "green"
+        )
         gui.create_logitem(
-            "Go to https://vhspace.github.io/p2pp/ for more information on P2PP Configuration", "green")
+            "Go to https://vhspace.github.io/p2pp/ for more information on P2PP Configuration", "green"
+        )
         gui.create_logitem(
-            "===========================================================================================", "green")
-
+            "===========================================================================================", "green"
+        )
         if v.p3_uploadfile:
-
-            if v.accessory_mode:
-                tgtsuffix = ".mafx"
-                localfile = maffile
-            else:
-                tgtsuffix = ".mcfx"
-                localfile = output_file
-
-            try:  # get the correct output filename from the PS environment variable
-                filename = os.path.basename(os.environ["SLIC3R_PP_OUTPUT_NAME"])
-                if filename.endswith(".gcode"):
-                    filename = filename.replace(".gcode", tgtsuffix)
-
-                filename = filename.replace(" ", "_")
-            except (TypeError, KeyError):  # regardsless of the error, use this filename
-                filename = "output" + tgtsuffix
-
-            upload.uploadfile(localfile, filename)
+            _handle_p3_upload(output_file, maffile)
 
     if (len(v.process_warnings) > 0 and not v.ignore_warnings) or v.consolewait:
-
         gui.close_button_enable()
