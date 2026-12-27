@@ -102,10 +102,59 @@ def test_o32_default_fallback_and_o40_newline():
     v.reset_run_state()
 
 
+def test_material_before_palette3_and_palette_plus_is_order_independent():
+    """MATERIAL_* before PALETTE3/ACCESSORYMODE_MSF must emit valid numeric target values (AUD-039)."""
+    import p2pp.psconfig as psconfig
+
+    # Palette 3: MATERIAL_* before PALETTE3 emits integer heat/compression/cooling
+    v.reset_run_state()
+    v.input_gcode = [
+        "; prusaslicer_config = begin",
+        "; filament_type = PLA;PETG",
+        r"; start_gcode = ;P2PP MATERIAL_DEFAULT_1_2_3\n;P2PP MATERIAL_PLA_PETG_2_1_4\n;P2PP PALETTE3\n;P2PP PRINTERPROFILE=0123456789abcdef0123456789abcdef",
+        "; prusaslicer_config = end",
+    ]
+    psconfig.parse_config_parameters()
+    v.palette_inputs_used[0] = True
+    v.palette_inputs_used[1] = True
+    v.splice_extruder_position = [150.0, 300.0]
+    v.splice_used_tool = [0, 1]
+    omega.reduce_filament_types()
+    algo = omega.generate_algo(0, 1)
+    assert algo["heat"] == 2 and isinstance(algo["heat"], int)
+    assert algo["compression"] == 1 and isinstance(algo["compression"], int)
+    assert algo["cooling"] == 4 and isinstance(algo["cooling"], int)
+    # Missing transition falls back to MATERIAL_DEFAULT_1_2_3 as integers
+    fallback_algo = omega.generate_algo(1, 0)
+    assert (fallback_algo["heat"], fallback_algo["compression"], fallback_algo["cooling"]) == (1, 2, 3)
+
+    # Empty algokey does not raise IndexError
+    v.used_filament_types = []
+    safe_algo = omega.generate_algo(0, 1)
+    assert safe_algo["ingoingId"] == 0 and safe_algo["outgoingId"] == 0
+
+    # Palette+ MSF: MATERIAL_* before ACCESSORYMODE_MSF emits MSF hex-float format
+    v.reset_run_state()
+    v.input_gcode = [
+        "; prusaslicer_config = begin",
+        "; filament_type = PLA;PETG",
+        r"; start_gcode = ;P2PP MATERIAL_PLA_PETG_2_1_4\n;P2PP ACCESSORYMODE_MSF",
+        "; prusaslicer_config = end",
+    ]
+    psconfig.parse_config_parameters()
+    v.splice_used_tool = [0, 1]
+    v.splice_algorithm_table = []
+    omega.algorithm_create_table()
+    assert len(v.splice_algorithm_table) == 1
+    assert "," in v.splice_algorithm_table[0] and "D" not in v.splice_algorithm_table[0]
+    v.reset_run_state()
+
+
 if __name__ == "__main__":
     test_omega_imports_in_isolation_without_circular_error()
     test_p3_zero_splice_with_empty_inputs_used_does_not_crash()
     test_algorithm_create_table_ignores_missing_filament_type()
     test_generate_palette_copies_inputs_recalc()
     test_o32_default_fallback_and_o40_newline()
+    test_material_before_palette3_and_palette_plus_is_order_independent()
     print("PASS: omega safety tests")

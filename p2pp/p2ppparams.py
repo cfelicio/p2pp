@@ -28,11 +28,6 @@ def intparameter(s):
         return 0
 
 
-def check_splice_table():
-    if len(v.splice_algorithm_table) > 0:
-        gui.log_warning("Algorithm definitions should appear AFTER Palette Model selection (PALETTE3/PALETTE3_PRO/ACCESSORYMODE_MAF/ACCESSORYMODE_MSF)")
-
-
 # SECTION P2PP Parameter parsing
 
 
@@ -91,7 +86,6 @@ def check_config_parameters(keyword, value):
         # Min first splice length for P3 == 130
         v.min_start_splice_length = max(v.min_start_splice_length, v.min_first_splice_p3)
         v.min_splice_length = max(v.min_splice_length, v.min_splice_p3)
-        check_splice_table()
         return
 
     # toggles hardware to Palette 3 Pro - sets the number of inputs, output format.
@@ -104,7 +98,6 @@ def check_config_parameters(keyword, value):
         # Min first splice length for P3 == 130
         v.min_start_splice_length = max(v.min_start_splice_length, v.min_first_splice_p3)
         v.min_splice_length = max(v.min_splice_length, v.min_splice_p3)
-        check_splice_table()
         return
 
     if keyword == "P3_HOSTNAME":
@@ -156,7 +149,6 @@ def check_config_parameters(keyword, value):
         v.accessory_mode = True
         v.colors = 4
         gui.create_logitem("Config: Palette2 Accessory Mode Selected")
-        check_splice_table()
         return
 
     # toggles Palette + Accessory Mode
@@ -169,7 +161,6 @@ def check_config_parameters(keyword, value):
         v.palette_plus = True
         v.colors = 4
         gui.create_logitem("Config: Palette+ Accessory Mode Selected")
-        check_splice_table()
         return
 
     # Loading Offset - Required for the P+ configuration, take from existing print after callibration with Chroma

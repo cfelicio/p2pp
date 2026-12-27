@@ -35,6 +35,12 @@ def algorithm_create_process_string(heating, compression, cooling):
                                  )
 
 
+def _format_algorithm(algo):
+    if isinstance(algo, (tuple, list)) and len(algo) == 3:
+        return algorithm_create_process_string(algo[0], algo[1], algo[2])
+    return algo
+
+
 def algorithm_process_material_configuration(splice_info):
 
     # 22/02/2022 - Added check for correctness of the parameters
@@ -46,30 +52,21 @@ def algorithm_process_material_configuration(splice_info):
         s = splice_info
         splice_info = s.replace("__", "_")
 
-
     error = True
 
     fields = splice_info.split("_")
     if fields[0] == "DEFAULT" and len(fields) == 4:
         try:
-            check = float(fields[1]) + float(fields[2]) + float(fields[3])
-            v.default_splice_algorithm = algorithm_create_process_string(fields[1],
-                                                                         fields[2],
-                                                                         fields[3])
+            v.default_splice_algorithm = (float(fields[1]), float(fields[2]), float(fields[3]))
             error = False
         except ValueError:
             pass
 
-
     if len(fields) == 5:
-        key = "{}{}".format(fields[0],
-                            fields[1])
+        key = "{}{}".format(fields[0], fields[1])
         try:
-            check = float(fields[2]) + float(fields[3]) + float(fields[4])
+            v.splice_algorithm_dictionary[key] = (float(fields[2]), float(fields[3]), float(fields[4]))
             error = False
-            v.splice_algorithm_dictionary[key] = algorithm_create_process_string(fields[2],
-                                                                                 fields[3],
-                                                                                 fields[4])
         except ValueError:
             pass
 
@@ -108,7 +105,8 @@ def algorithm_create_table():
             splice_list.append(algo_key)
 
             try:
-                algo = v.splice_algorithm_dictionary["{}{}".format(v.filament_type[i], v.filament_type[j])]
+                raw_algo = v.splice_algorithm_dictionary["{}{}".format(v.filament_type[i], v.filament_type[j])]
+                algo = _format_algorithm(raw_algo)
 
             except (IndexError, KeyError):
                 gui.log_warning("WARNING: No Algorithm defined for transitioning" +
@@ -120,7 +118,7 @@ def algorithm_create_table():
                     else:
                         algo = "D0000 D0000 D0000"
                 else:
-                    algo = v.default_splice_algorithm
+                    algo = _format_algorithm(v.default_splice_algorithm)
             if v.palette_plus:
                 v.splice_algorithm_table.append("({},{})".format(algo_key, algo).replace("-", ""))
             else:
@@ -464,34 +462,37 @@ def gen_algokey(i,j):
     except (IndexError,ValueError):
         return ""
 
-def generate_algo( i, j):
-    algo_key = gen_algokey(i,j)
+def generate_algo(i, j):
+    algo_key = gen_algokey(i, j)
     v.splice_list.append(algo_key)
     try:
-        algo = v.splice_algorithm_dictionary["{}{}".format(v.filament_type[i], v.filament_type[j])]
+        raw_algo = v.splice_algorithm_dictionary["{}{}".format(v.filament_type[i], v.filament_type[j])]
     except (IndexError, KeyError):
-        algo = v.default_splice_algorithm
+        raw_algo = v.default_splice_algorithm
         gui.log_warning("WARNING: No Algorithm defined for transitioning" +
                         " {} to {}. Using Default Splice Algorithm".format(v.filament_type[i],
                                                                            v.filament_type[j]))
+    algo = _format_algorithm(raw_algo)
+    if not isinstance(algo, (tuple, list)) or len(algo) < 3:
+        algo = (0, 0, 0)
     try:
         algin = int(algo_key[0]) - 1
         algin = v.spliced_filament_types.index(v.used_filament_types[algin]) + 1
-    except ValueError:
+    except (IndexError, ValueError):
         algin = 0
 
     try:
         algout = int(algo_key[1]) - 1
         algout = v.spliced_filament_types.index(v.used_filament_types[algout]) + 1
-    except ValueError:
+    except (IndexError, ValueError):
         algout = 0
 
     return {
         "ingoingId": algin,
         "outgoingId": algout,
-        "heat": algo[0],
-        "compression": algo[1],
-        "cooling": algo[2]
+        "heat": int(algo[0]),
+        "compression": int(algo[1]),
+        "cooling": int(algo[2])
     }
 
 
