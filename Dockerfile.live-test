@@ -51,7 +51,8 @@ COPY . /workspace
 
 RUN python3 -m pip install --upgrade pip && \
     pip install -r requirements-common.txt && \
-    pip install -e .
+    pyrcc5 -o image_rc.py image.qrc && \
+    pip install --no-build-isolation -e .
 
 # Create directories for models and profiles
 RUN mkdir -p /workspace/tests/models /workspace/profiles

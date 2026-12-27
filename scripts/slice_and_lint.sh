@@ -47,10 +47,9 @@ else
 fi
 
 echo "==> Running p2pp over ${GCODE}"
-# P2PP.py takes positional args (p2pp/main.py:100-104); there is no -i flag.
+# P2PP.py takes positional args (p2pp/main.py); use --cli for headless execution.
 PROCESSED="${OUTDIR}/$(basename "${MODEL%.*}")-p2pp.gcode"
-QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}" \
-  python3 "${REPO_ROOT}/P2PP.py" "${GCODE}" "${PROCESSED}"
+python3 "${REPO_ROOT}/P2PP.py" --cli "${GCODE}" "${PROCESSED}"
 
 echo "==> Linting p2pp output"
 shopt -s nullglob

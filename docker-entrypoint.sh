@@ -38,12 +38,13 @@ case "$1" in
         
         # Run PrusaSlicer headless
         OUTPUT_GCODE="${MODEL%.*}.gcode"
+        PROCESSED_OUTPUT="${OUTPUT_GCODE%.gcode}.p2pp.gcode"
         prusa-slicer --export-gcode --load "$PROFILE" "$MODEL" --output "$OUTPUT_GCODE"
         
-        # Run p2pp post-processing
-        python3 P2PP.py "$OUTPUT_GCODE"
+        # Run p2pp headless CLI post-processing
+        python3 P2PP.py --cli "$OUTPUT_GCODE" "$PROCESSED_OUTPUT"
         
-        echo "Post-processed G-code saved to: ${OUTPUT_GCODE%.gcode}.p2pp.gcode"
+        echo "Post-processed G-code saved to: $PROCESSED_OUTPUT"
         ;;
     *)
         echo "Usage: $0 {slice} [options]"

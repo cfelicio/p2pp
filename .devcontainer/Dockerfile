@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/python:3.8
+FROM mcr.microsoft.com/devcontainers/python:3.12
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV QT_DEBUG_PLUGINS=1
