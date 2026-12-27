@@ -261,8 +261,6 @@ def purge_generate_sequence():
     if not v.side_wipe_length > 0:
         return
 
-    actual = 0
-
     gcode.issue_code("; --------------------------------------------------", True)
     gcode.issue_code("; --- P2PP WIPE SEQUENCE START  FOR {:5.2f}mm".format(v.side_wipe_length), True)
     gcode.issue_code(
@@ -298,7 +296,6 @@ def purge_generate_sequence():
         last_posx = if_defined(next_command[gcode.X], last_posx)
         last_posy = if_defined(next_command[gcode.Y], last_posy)
         v.side_wipe_length -= if_defined(next_command[gcode.E], 0)
-        actual += if_defined(next_command[gcode.E], 0)
         gcode.issue_command(next_command, getwipespeed())
         _purge_update_sequence_index()
 

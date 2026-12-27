@@ -85,9 +85,6 @@ def get_bedshape(line):
         v.bed_size_x = x_max - x_min
         v.bed_size_y = y_max - y_min + 5
 
-    if len(coords) != 8:
-        v.bed_shape_rect = False
-
 
 # SECTION PS Parameters
 
@@ -215,13 +212,7 @@ def parse_config_parameters():
                     pass
             continue
 
-        if gcode_line.startswith("; variable_layer_height"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.variable_layer = int(gcode_line[parameter_start + 1:].strip()) == 1
-            continue
-
-        if gcode_line.startswith("; bed_shape") and not v.bed_shape_warning:
+        if gcode_line.startswith("; bed_shape"):
             get_bedshape(gcode_line)
 
         if gcode_line.startswith("; first_layer_temperature"):
@@ -260,22 +251,10 @@ def parse_config_parameters():
                 v.wipe_tower_pos_defined = True
             continue
 
-        if gcode_line.startswith("; min_skirt_length"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.skirtsize = float(gcode_line[parameter_start + 1:].strip())
-            continue
-
         if gcode_line.startswith("; skirts") or gcode_line.startswith("; skirt_loops"):
             parameter_start = gcode_line.find("=")
             if parameter_start != -1:
                 v.skirts = float(gcode_line[parameter_start + 1:].strip())
-            continue
-
-        if gcode_line.startswith("; wipe_tower_width") or gcode_line.startswith("; prime_tower_width"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.wipe_tower_width = float(gcode_line[parameter_start + 1:].strip())
             continue
 
         if gcode_line.startswith("; wipe_tower_y"):
@@ -306,12 +285,6 @@ def parse_config_parameters():
                 v.ty_offset = 2 + 8 * v.extrusion_width
             continue
 
-        if gcode_line.startswith("; infill_speed") or gcode_line.startswith("; internal_solid_infill_speed"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                v.infill_speed = float(gcode_line[parameter_start + 1:].strip()) * 60
-            continue
-
         if gcode_line.startswith("; layer_height"):
             parameter_start = gcode_line.find("=")
             if parameter_start != -1:
@@ -329,20 +302,6 @@ def parse_config_parameters():
                         v.first_layer_height = float(value[:-1]) / 100.0 * v.layer_height
                     else:
                         v.first_layer_height = float(value)
-            continue
-
-        if gcode_line.startswith("; support_material_synchronize_layers"):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                tmp = float(gcode_line[parameter_start + 1:].strip())
-                v.synced_support = tmp == 1
-            continue
-
-        if gcode_line.startswith("; support_material "):
-            parameter_start = gcode_line.find("=")
-            if parameter_start != -1:
-                tmp = float(gcode_line[parameter_start + 1:].strip())
-                v.support_material = tmp == 1
             continue
 
         if gcode_line.startswith("; nozzle_diameter "):

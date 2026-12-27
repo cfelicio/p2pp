@@ -178,7 +178,6 @@ def gcode_process_toolchange(new_tool):
 
         v.previous_toolchange_location = v.splice_extruder_position[-1]
 
-    v.previous_tool = v.current_tool
     v.current_tool = new_tool
 
 
@@ -373,7 +372,6 @@ def parse_gcode_first_pass():
                         v.p3_thumbnail_data = v.p3_thumbnail_current
                     v.p3_thumbnail = False
                     v.p3_thumbnail_current = ""
-                    v.p3_processing_thumbnail_end = True
             elif v.p3_thumbnail:
                 v.p3_thumbnail_current += line[2:]
 
@@ -636,12 +634,10 @@ def parse_gcode_second_pass():
         # ---- AS OF HERE ONLY MOVEMENT COMMANDS ----
 
         if g[gcode.MOVEMENT] & 1:
-            v.previous_purge_keep_x = v.purge_keep_x
             v.purge_keep_x = g[gcode.X]
             v.current_position_x = g[gcode.X]
 
         if g[gcode.MOVEMENT] & 2:
-            v.previous_purge_keep_y = v.purge_keep_y
             v.purge_keep_y = g[gcode.Y]
             v.current_position_y = g[gcode.Y]
 
@@ -832,7 +828,6 @@ def parse_gcode_second_pass():
             if current_block_class in [CLS_TOOL_PURGE, CLS_EMPTY] and g[gcode.E]:
                 if v.acc_ping_left <= 0:
                     pings.check_accessorymode_first()
-                    v.enterpurge = True
 
             # TOEE - Added to limit the speed of the extrusions during purge to defined WIPEFEEDRATE
             if current_block_class == CLS_TOOL_PURGE:

@@ -334,8 +334,6 @@ def remove_p2ppconfig(store):
 
 def on_config():
 
-    error = 0
-
     updated_prints = 0
     updated_printers = 0
     updated_filaments = 0
@@ -576,9 +574,6 @@ def on_config():
             store["filament_loading_speed"] = 0
             store["filament_loading_speed_start"] = 0
             conf.writeconfig("filament", "P2PP - "+i, store)
-
-        if error > 0:
-            create_logitem("Total errors to correct: {}".format(error), "red")
 
         create_logitem("Updated {} printer, {} print and {} filament profiles".format(updated_printers, updated_prints, updated_filaments))
 
