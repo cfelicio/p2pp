@@ -8,6 +8,7 @@ __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
 import os
+import re
 import time
 import p2pp.gcode as gcode
 import p2pp.gui as gui
@@ -41,6 +42,8 @@ CLS_ENDGRID = 128
 CLS_COMMENT = 256
 CLS_ENDPURGE = 512
 CLS_TOOLCOMMAND = 1024
+
+_TOOL_CMD_RE = re.compile(r"^T(\d+)$")
 
 # HASH CODES FOR KEY COMMENTS
 hash_FIRST_LAYER_BRIM_START = hash("WIPE TOWER FIRST LAYER BRIM START")
@@ -391,18 +394,15 @@ def parse_gcode_first_pass():
 
             is_comment = False
 
-            try:
-                if line[0] == 'T':
-                    if v.set_tool == -1:  # ignore the first tool setting for purging
-                        v.block_classification = CLS_NORMAL
-                    else:
-                        v.block_classification = CLS_TOOL_PURGE
-                    cur_tool = int(line[1])
-                    v.set_tool = cur_tool
-            except (TypeError, ValueError):
-                gui.log_warning("Unknown T-command: {}".format(line))
-            except IndexError:   # in case there is an empty line there will be no line[0]
-                pass
+            code_part = line.split(";", 1)[0].strip()
+            cmd_token = code_part.split(None, 1)[0] if code_part else ""
+            tool_match = _TOOL_CMD_RE.match(cmd_token)
+            if tool_match and int(tool_match.group(1)) < len(v.palette_inputs_used):
+                if v.set_tool == -1:  # ignore the first tool setting for purging
+                    v.block_classification = CLS_NORMAL
+                else:
+                    v.block_classification = CLS_TOOL_PURGE
+                v.set_tool = int(tool_match.group(1))
 
         code = gcode.create_command(line, is_comment, v.block_classification)
         v.parsed_gcode.append(code)
@@ -530,17 +530,18 @@ def parse_gcode_second_pass():
 
         elif g[gcode.MOVEMENT] == 0:
 
-            if g[gcode.COMMAND].startswith('T'):
+            tool_match = _TOOL_CMD_RE.match(g[gcode.COMMAND])
+            if tool_match:
+                tool_num = int(tool_match.group(1))
+                if tool_num < len(v.palette_inputs_used):
+                    if v.manual_filament_swap and not (v.side_wipe or v.full_purge_reduction or v.tower_delta) and (
+                            v.current_tool != -1):
+                        swap.swap_pause("M25")
+                        swap.swap_unpause()
 
-                if v.manual_filament_swap and not (v.side_wipe or v.full_purge_reduction or v.tower_delta) and (
-                        v.current_tool != -1):
-                    swap.swap_pause("M25")
-                    swap.swap_unpause()
-
-                try:
-                    gcode_process_toolchange(int(g[gcode.COMMAND][1:]))
-                except ValueError:
-                    gui.log_warning("Command {} cound not be processed".format(g[gcode.COMMAND]))
+                    gcode_process_toolchange(tool_num)
+                else:
+                    gui.log_warning("Command {} could not be processed".format(g[gcode.COMMAND]))
 
                 gcode.move_to_comment(g, "--P2PP-- Color Change")
 
