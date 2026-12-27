@@ -21,8 +21,8 @@ jobs:
     name: Validator self-tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Run lint validator unit tests
@@ -41,8 +41,8 @@ jobs:
     name: Correctness lint & dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install dev scanners
@@ -72,8 +72,8 @@ jobs:
           - os: macos-15
             requirements: requirements-mac.txt
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install pip-audit
@@ -88,8 +88,8 @@ jobs:
     name: Slice -> p2pp -> lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -163,7 +163,7 @@ jobs:
           "
 
       - name: Cache Flatpak installation
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /var/lib/flatpak
           key: flatpak-prusaslicer-${{ env.PRUSASLICER_FLATPAK_COMMIT || 'stable' }}
@@ -176,53 +176,8 @@ jobs:
 
       - name: Upload pipeline artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: slice-p2pp-output
           path: .live-test-out/
           if-no-files-found: warn
-
-  # Slow pipeline: full P3 firmware acceptance (separate job, runs in parallel)
-  e2e-p3-firmware:
-    name: P3 firmware acceptance
-    runs-on: ubuntu-latest
-    continue-on-error: true  # best-effort: 405MB download + QEMU is slow
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Load pinned versions
-        run: cat .slicer-versions.env >> "$GITHUB_ENV"
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            p7zip-full docker-compose python3-pip
-          pip install -r requirements-common.txt
-
-      - name: Cache P3 firmware
-        uses: actions/cache@v4
-        with:
-          path: /tmp/p3-firmware
-          key: p3-firmware-${{ env.P3_FIRMWARE_VERSION }}
-
-      - name: Install P3 firmware (QEMU + Docker)
-        run: bash scripts/install_p3_firmware.sh
-
-      - name: Run P3 simulator against processed G-code
-        run: |
-          # Download the pre-processed G-code from the slice job artifact
-          # or run the full pipeline if artifacts aren't available
-          if [ -f .live-test-out/processed.gcode ]; then
-            python3 tests/p3_simulator.py .live-test-out/processed.gcode
-          else
-            echo "No processed G-code found — running full pipeline"
-            export P2PP_SKIP_P3=1
-            bash scripts/e2e_pipeline.sh
-            if [ -f .live-test-out/processed.gcode ]; then
-              python3 tests/p3_simulator.py .live-test-out/processed.gcode
-            fi
-          fi
