@@ -12,9 +12,10 @@ import re
 import shlex
 import zipfile
 import configparser
+from typing import Any
 import config.config_gui as conf
 
-default_store = {}
+default_store: dict[str, dict[str, Any]] = {}
 
 
 printer_extend_parameters_comma = ["deretract_speed", "extruder_offset", "max_layer_height",

@@ -444,7 +444,7 @@ def parse_gcode_first_pass():
         if v.block_classification == CLS_BRIM_END:
             v.block_classification = CLS_NORMAL
 
-    v.input_gcode = None
+    v.input_gcode = []
 
 
 # SECTION Second Pass

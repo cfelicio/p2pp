@@ -53,8 +53,7 @@ jobs:
         run: python3 -m ruff check P2PP.py p2pp config tests setup.py version.py
       - name: Run Bandit security scan
         run: python3 -m bandit -r p2pp config
-      - name: Run mypy (informational)
-        continue-on-error: true
+      - name: Run mypy type check
         run: python3 -m mypy --explicit-package-bases --ignore-missing-imports p2pp config
       - name: Run pip-audit on requirements-common.txt
         run: python3 -m pip_audit -r requirements-common.txt

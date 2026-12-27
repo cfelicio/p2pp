@@ -7,17 +7,18 @@ __license__ = 'GPLv3'
 __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
+import copy
 import math
+from typing import Any
 import p2pp.gcode as gcode
 import p2pp.psconfig as gcodeparser
 import p2pp.variables as v
 import p2pp.manualswap as swap
 import p2pp.gui as gui
-import copy
 
-solidlayer = []
-emptylayer = []
-brimlayer = []
+solidlayer: list[Any] = []
+emptylayer: list[Any] = []
+brimlayer: list[Any] = []
 
 PURGE_SOLID = 1
 PURGE_EMPTY = 2
@@ -25,8 +26,8 @@ PURGE_EMPTY = 2
 current_purge_form = PURGE_SOLID
 current_purge_index = 0
 
-last_posx = None
-last_posy = None
+last_posx: float | None = None
+last_posy: float | None = None
 
 
 def reset_state():

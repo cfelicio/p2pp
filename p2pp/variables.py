@@ -9,301 +9,302 @@ __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
 import re
+from typing import Any as _Any
 
 #########################################
 # Variable default values
 #########################################
 # Filament Transition Table
 
-palette_inputs_used = [False,
-                       False,
-                       False,
-                       False,
-                       False,
-                       False,
-                       False,
-                       False]
+palette_inputs_used: list[bool] = [
+    False,
+    False,
+    False,
+    False,
+    False,
+    False,
+    False,
+    False,
+]
 
-filament_type = [""] * 20
+filament_type: list[str] = [""] * 20
 
-filament_color_code = ["-"] * 20
+filament_color_code: list[str] = ["-"] * 20
 
-filament_short = [0, 0, 0, 0, 0, 0, 0, 0]
+filament_short: list[float] = [0, 0, 0, 0, 0, 0, 0, 0]
 
-retraction = 0.0
+retraction: float = 0.0
 
-retract_length = [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8]
-filament_diameter = [1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.75]
-filament_ids = []
-nozzle_diameter = 0.4
+retract_length: list[float] = [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8]
+filament_diameter: list[float] = [1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.75]
+filament_ids: list[str] = []
+nozzle_diameter: float = 0.4
 
-wiping_info = []
-accessory_mode = False  # type Bool
+wiping_info: list[float] = []
+accessory_mode: bool = False
 
-palette_plus = False
-palette_plus_loading_offset = -9
-palette_plus_ppm = -9
+palette_plus: bool = False
+palette_plus_loading_offset: int = -9
+palette_plus_ppm: float = -9
 
 
-skippable_layer = []  # type array of bool
+skippable_layer: list[bool] = []
 
-used_filament_types = []  # type array of string
-spliced_filament_types = [] # type array of string
-inputs_recalc=[0,0,0,0,0,0,0,0]
+used_filament_types: list[str] = []
+spliced_filament_types: list[str] = []
+inputs_recalc: list[int] = [0, 0, 0, 0, 0, 0, 0, 0]
 
-default_splice_algorithm = [0, 0, 0]  # type string
-process_warnings = []  # type array of string
-splice_algorithm_table = []  # type array of string
-splice_algorithm_dictionary = {}  # type dictionary Str->Str
-splice_list = []
+default_splice_algorithm: _Any = [0, 0, 0]
+process_warnings: list[str] = []
+splice_algorithm_table: list[str] = []
+splice_algorithm_dictionary: dict[str, _Any] = {}
+splice_list: list[str] = []
 
-tower_delta = False
-max_tower_z_delta = 0.0  # type float
-cur_tower_z_delta = 0.0  # type float
-layer_height = 0.2  # type float
-first_layer_height = 0.2  # type float
-towerskipped = False  # type bool
+tower_delta: bool = False
+max_tower_z_delta: float = 0.0
+cur_tower_z_delta: float = 0.0
+layer_height: float = 0.2
+first_layer_height: float = 0.2
+towerskipped: bool = False
 
-printer_profile_string = ''
-default_printerprofile = "50325050494e464f"
+printer_profile_string: str = ''
+default_printerprofile: str = "50325050494e464f"
 # A unique ID linked to a printer configuration profile in the Palette 2 hardware.
 
-input_gcode = []
-processed_gcode = []  # final output array with Gcode
+input_gcode: list[str] = []
+processed_gcode: list[str] = []  # final output array with Gcode
 
 # These variables are used to build the splice information table (Omega-30 commands in GCode) that drives the Palette2.
 # spliceoffset allows for a correction of the position at which the transition occurs.
 # When the first transition is scheduled to occur at 120mm in GCode, you can add a number of mm to push the transition
 # further in the purge tower.  This serves a similar function as the transition offset in chroma.
-splice_offset = 0  # type: int
-splice_extruder_position = []
-splice_used_tool = []
-splice_length = []
+splice_offset: float = 0
+splice_extruder_position: list[float] = []
+splice_used_tool: list[int] = []
+splice_length: list[float] = []
 
 # SIDE WIPES
-side_wipe_loc = ""  # type: str
-side_wipe = False  # type: bool
-side_wipe_length = 0  # type: float
-sidewipe_miny = 25  # type: float
-sidewipe_maxy = 175  # type: float
-wipe_feedrate = 5000  # type: int
-addzop = 0.0
-toolchange_processed = False
-save_unprocessed = False
+side_wipe_loc: str = ""
+side_wipe: bool = False
+side_wipe_length: float = 0
+sidewipe_miny: float = 25
+sidewipe_maxy: float = 175
+wipe_feedrate: float = 5000
+addzop: float = 0.0
+toolchange_processed: bool = False
+save_unprocessed: bool = False
 
-purge_keep_x = None
-purge_keep_y = None
-needpurgetower = False
+purge_keep_x: float | None = None
+purge_keep_y: float | None = None
+needpurgetower: bool = False
 
-before_sidewipe_gcode = []
-after_sidewipe_gcode = []
+before_sidewipe_gcode: list[str] = []
+after_sidewipe_gcode: list[str] = []
 
-filename = ""
+filename: str = ""
 
-bed_size_x = -9999  # type: float
-bed_size_y = -9999  # type: float
-bed_origin_x = -9999  # type: float
-bed_origin_y = -9999  # type: float  # Account for the purge line at the start of the print
-bed_max_x = -9999 # type: float
-bed_max_y = -9999 # type: float
+bed_size_x: float = -9999
+bed_size_y: float = -9999
+bed_origin_x: float = -9999
+bed_origin_y: float = -9999  # Account for the purge line at the start of the print
+bed_max_x: float = -9999
+bed_max_y: float = -9999
 
-# wipe_feedrates = {}
+wipe_tower_info_minx: float = 9999
+wipe_tower_info_miny: float = 9999
+wipe_tower_info_maxx: float = -9999
+wipe_tower_info_maxy: float = -9999
+wipe_tower_xsize: float = 0
+wipe_tower_ysize: float = 0
+wipe_tower_posx: float = 0.0
+wipe_tower_posy: float = 0.0
+wipe_tower_pos_defined: bool = False
 
-wipe_tower_info_minx = 9999  # type: float
-wipe_tower_info_miny = 9999  # type: float
-wipe_tower_info_maxx = -9999  # type: float
-wipe_tower_info_maxy = -9999  # type: float
-wipe_tower_xsize = 0  # type: float
-wipe_tower_ysize = 0  # type: float
-wipe_tower_posx = 0.0  # type: float
-wipe_tower_posy = 0.0  # type: float
-wipe_tower_pos_defined = False  # type: bool
+extrusion_width: float = 0.45
 
-extrusion_width = 0.45  # type: float
+current_position_x: float = 0.0
+current_position_y: float = 0.0
+current_position_z: float = 0.0
 
-current_position_x = 0.0  # type: float
-current_position_y = 0.0  # type: float
-current_position_z = 0.0  # type: float
-
-previous_position_x = 0.0  # type: float
-previous_position_y = 0.0  # type: float
+previous_position_x: float = 0.0
+previous_position_y: float = 0.0
 
 # ping_extruder_position: Stores information about the PINGS generated by P2PP. This information is pasted after
 # the splice information directly below the Palette2 header in GCODE.
-ping_extruder_position = []
-ping_extrusion_between_pause = []
+ping_extruder_position: list[float] = []
+ping_extrusion_between_pause: list[float] = []
 
 # hotswapcount: The number of hot-swaps generated during the print. This feature is currently unused.
-hotswap_count = 0  # type: int
+hotswap_count: int = 0
 
 # TotalExtrusion keeps track of the total extrusion in mm for the print taking into account the Extruder Multiplier set
 # in the GCode settings...
-total_material_extruded = 0  # type: float
-material_extruded_per_color = [0, 0, 0, 0, 0, 0, 0, 0]
-last_ping_extruder_position = 0
-ping_interval = 350  # type: float
-max_ping_interval = 3000  # type: float
-ping_length_multiplier = 1.03  # type: float
-sidewipe_correction = 1.0  # type: float
-autoaddsplice = False  # type: bool
-autoadded_purge = 0.0  # type: float
+total_material_extruded: float = 0
+material_extruded_per_color: list[float] = [0, 0, 0, 0, 0, 0, 0, 0]
+last_ping_extruder_position: float = 0
+ping_interval: float = 350
+max_ping_interval: float = 3000
+ping_length_multiplier: float = 1.03
+sidewipe_correction: float = 1.0
+autoaddsplice: bool = False
+autoadded_purge: float = 0.0
 
-absolute_extruder = False  # type : bool
+absolute_extruder: bool = False
 
-current_tool = -1  # type: int
-set_tool = -1  # type: int
-previous_toolchange_location = 0  # type: float
+current_tool: int = -1
+set_tool: int = -1
+previous_toolchange_location: float = 0
 
-extrusion_multiplier = 1.0  # type: float  # Monitors M221 commands during the print.
-extra_runout_filament = 150  # type: int  # Provide extra filament at the end of the print.
-minimaltotal_filament = 0 # no extra filament is generated
-min_splice_length = 70  # type: int  # Minimum overall splice length.
-min_start_splice_length = 100  # type: int  # Minimum first splice length.
+extrusion_multiplier: float = 1.0  # Monitors M221 commands during the print.
+extra_runout_filament: float = 150  # Provide extra filament at the end of the print.
+minimaltotal_filament: float = 0  # no extra filament is generated
+min_splice_length: float = 70  # Minimum overall splice length.
+min_start_splice_length: float = 100  # Minimum first splice length.
 
-min_splice_p3 = 80
-min_first_splice_p3 = 130
+min_splice_p3: int = 80
+min_first_splice_p3: int = 130
 
-consolewait = False
+consolewait: bool = False
 
-version = "0.0.0"
-processtime = 0
+version: str = "0.0.0"
+processtime: float = 0
 
-full_purge_reduction = False
-full_purge_return_z = False
-purgelayer = 0
-variable_layer_warning = False
+full_purge_reduction: bool = False
+full_purge_return_z: bool = False
+purgelayer: int = 0
+variable_layer_warning: bool = False
 
-parsed_gcode = []
-acc_ping_left = 0.0
-last_parsed_layer = -1
-current_layer_is_skippable = False
+parsed_gcode: list[_Any] = []
+acc_ping_left: float = 0.0
+last_parsed_layer: int = -1
+current_layer_is_skippable: bool = False
 
-process_temp = False
-current_temp = 0
-new_temp = 0
-temp1_stored_command = ""
-temp2_stored_command = ""
-tx_offset = 0   #offset for temp wait positions
-ty_offset = 0
-block_classification = 0
-previous_block_classification = 0
-powerchaos = False
-retract_move = False
-max_tower_delta = 0.0
-min_tower_delta = 0.0
-z_correction = None
+process_temp: bool = False
+current_temp: float = 0
+new_temp: float = 0
+temp1_stored_command: str = ""
+temp2_stored_command: str = ""
+tx_offset: float = 0  # offset for temp wait positions
+ty_offset: float = 0
+block_classification: int = 0
+previous_block_classification: int = 0
+powerchaos: bool = False
+retract_move: bool = False
+max_tower_delta: float = 0.0
+min_tower_delta: float = 0.0
+z_correction: float | None = None
 
-retract_x = None
-retract_y = None
+retract_x: float | None = None
+retract_y: float | None = None
 
-saved_fanspeed = 0
-ignore_warnings = False
+saved_fanspeed: float = 0
+ignore_warnings: bool = False
 
-purge_sequence_x = 0
-purge_sequence_y = 0
+purge_sequence_x: float = 0
+purge_sequence_y: float = 0
 
 # prusa side wipe contraption
-mechpurge_x_position = 256.5
-bigbrain3d_y_position = None
-mechpurge_blob_cooling_time = 12
-mechpurge_blob_size = 40
-mechpurge_blob_speed = 200
-bigbrain3d_purge_enabled = False
-mechpurge_smartfan = False
-bigbrain3d_motorpower_high = 450
-bigbrain3d_motorpower_normal = 300
-mechpurge_retract = 3.0
-bigbrain3d_whacks = 1
-bigbrain3d_fanoffdelay = 0
-bigbrain3d_left = 1
-mechpurge_prime_blobs = 0
-mechpurge_minimalclearenceheight = 20
-single_blob = False
-bigbrain3d_last_toolchange = -99
-bigbrain3d_matrix_blobs = False
-mechpurge_hasprimed = False
-blobster_engagetime = 1000
-blobster_advanced = False
-blobster_advanced_speed = []
-blobster_advanced_length = []
-blobster_advanced_fan = []
-blobsterwarning = False
+mechpurge_x_position: float = 256.5
+bigbrain3d_y_position: float | None = None
+mechpurge_blob_cooling_time: int = 12
+mechpurge_blob_size: int = 40
+mechpurge_blob_speed: int = 200
+bigbrain3d_purge_enabled: bool = False
+mechpurge_smartfan: bool = False
+bigbrain3d_motorpower_high: int = 450
+bigbrain3d_motorpower_normal: int = 300
+mechpurge_retract: float = 3.0
+bigbrain3d_whacks: int = 1
+bigbrain3d_fanoffdelay: int = 0
+bigbrain3d_left: int = 1
+mechpurge_prime_blobs: int = 0
+mechpurge_minimalclearenceheight: float = 20
+single_blob: bool = False
+bigbrain3d_last_toolchange: int = -99
+bigbrain3d_matrix_blobs: bool = False
+mechpurge_hasprimed: bool = False
+blobster_engagetime: int = 1000
+blobster_advanced: bool = False
+blobster_advanced_speed: list[int] = []
+blobster_advanced_length: list[int] = []
+blobster_advanced_fan: list[int] = []
+blobsterwarning: bool = False
 
 ## BLOBSTER SPECIFIC
-blobster_purge_enabled = False
+blobster_purge_enabled: bool = False
 
-tower_measure = False
-tower_measured = False
-side_wipe_towerdefined = False
-expect_retract = False
+tower_measure: bool = False
+tower_measured: bool = False
+side_wipe_towerdefined: bool = False
+expect_retract: bool = False
 
-keep_speed = 0
+keep_speed: float = 0
 
-purgetopspeed = 99999
-purgespeedmultiplier = 1.0
-wipe_remove_sparse_layers = False
+purgetopspeed: int = 99999
+purgespeedmultiplier: float = 1.0
+wipe_remove_sparse_layers: bool = False
 
-ps_version = "No version info detected"
-orcaslicer_version = "Not detected"
+ps_version: str = "No version info detected"
+orcaslicer_version: str = "Not detected"
 
-skirts = 0
+skirts: float = 0
 
-autoloadingoffset = 0
-restore_move_point = False
+autoloadingoffset: float = 0
+restore_move_point: bool = False
 
 regex_p2pp = re.compile(r"^;\s*P2PP\s+([^=]+)=?(.*)$")
 
 # conversion to absolute extruder:
 
-absolute_counter = -9999
-layer_end = []
+absolute_counter: float = -9999
+layer_end: list[int] = []
 
-layer_toolchange_counter = 0
-layer_emptygrid_counter = 0
+layer_toolchange_counter: int = 0
+layer_emptygrid_counter: int = 0
 
-generate_M0 = True
+generate_M0: bool = True
 
-exit_enabled = False
+exit_enabled: bool = False
 
-side_wipe_state = 0
+side_wipe_state: int = 0
 
-filament_count = 4
+filament_count: int = 4
 
 # manual swap
-manual_filament_swap = False
-z_maxheight = -1
+manual_filament_swap: bool = False
+z_maxheight: float = -1
 
-#klipper support
-klipper = False
+# klipper support
+klipper: bool = False
 
-# disabke Z-movements during low tower
-disable_z = False
+# disable Z-movements during low tower
+disable_z: bool = False
 
-#Palette 3 support
+# Palette 3 support
 
-p3_printername = "Prusa Slicer - P2PP Output"
+p3_printername: str = "Prusa Slicer - P2PP Output"
 
-p3_thumbnail = False
-p3_thumbnail_data = ""
-p3_thumbnail_current = ""
+p3_thumbnail: bool = False
+p3_thumbnail_data: str = ""
+p3_thumbnail_current: str = ""
 
-colors = 4
-palette3 = False
+colors: int = 4
+palette3: bool = False
 
-printing_time = 0.0
+printing_time: float = 0.0
 
-p3_process_preheat = False
+p3_process_preheat: bool = False
 
 
-p3_printtemp = []
-p3_bedtemp = []
+p3_printtemp: list[int] = []
+p3_bedtemp: list[int] = []
 
-bb_minx = 100000
-bb_miny = 100000
-bb_minz = 100000
-bb_maxx = -100000
-bb_maxy = -100000
-bb_maxz = -100000
+bb_minx: float = 100000
+bb_miny: float = 100000
+bb_minz: float = 100000
+bb_maxx: float = -100000
+bb_maxy: float = -100000
+bb_maxz: float = -100000
 
 # Palette 3 file uploading
 ############################
@@ -378,6 +379,7 @@ _EXCLUDED_RESET_KEYS = frozenset({
     "regex_p2pp",
     "P3_HOSTNAME_MAX_LENGTH",
     "P3_HOSTNAME_PATTERN",
+    "_Any",
     "_copy",
     "_EXCLUDED_RESET_KEYS",
     "_INITIAL_STATE",

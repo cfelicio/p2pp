@@ -18,12 +18,15 @@ import os
 import copy
 import json
 import traceback
+from typing import Any
 
-form = None
+form: Any = None
 
-configs = {"printers": {},
-           "prints": {},
-           "filaments": {}}
+configs: dict[str, dict[str, Any]] = {
+    "printers": {},
+    "prints": {},
+    "filaments": {},
+}
 
 
 def on_click():
