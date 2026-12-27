@@ -28,6 +28,57 @@ configs: dict[str, dict[str, Any]] = {
     "filaments": {},
 }
 
+_TEXT_FIELDS: tuple[tuple[str, str], ...] = (
+    ("printerprofile", "printerprofile"),
+    ("spliceoffset", "spliceoffset"),
+    ("extrafilament", "extrafilament"),
+    ("linearping", "linearping"),
+    ("sw_xloc", "sw_xloc"),
+    ("sw_miny", "sw_miny"),
+    ("sw_maxy", "sw_maxy"),
+    ("sw_wiperate", "sw_wipeFeedrate"),
+    ("bb_blobsize", "bb3d_blobsize"),
+    ("bb_cooling", "bb3d_coolingtime"),
+    ("bb_xloc", "bb3d_locx"),
+    ("bb_motormax", "bb3d_motorhigh"),
+    ("bb_motormin", "bb3d_motorlow"),
+    ("bb_fandelay", "bb3d_fanoffdelay"),
+    ("bb_priming", "bb3d_primingblobs"),
+    ("bb_whacks", "bb3d_whacks"),
+    ("tower_maxdelta", "maxdelta"),
+    ("fp_wiperate", "fp_wipefeedrate"),
+    ("accmode_ppm", "pplusppm"),
+    ("accmode_lo", "pplus_loading"),
+)
+
+_CHECK_FIELDS: tuple[tuple[str, str], ...] = (
+    ("consolewait", "consolewait"),
+    ("saveunprocessed", "saveunprocessed"),
+    ("absoluteextrusion", "absoluteextruder"),
+    ("addmcf", "convertfilename"),
+    ("linearpingenable", "linearping_enable"),
+    ("sw_enable", "sidewipe_enable"),
+    ("sw_autoadd", "sidewipe_autoadd"),
+    ("bb_enable", "bb_enable"),
+    ("bb_autoadd", "bb3d_autoadd"),
+    ("bb_left", "bb3d_left"),
+    ("tower_enable", "towerdelta"),
+    ("fp_enable", "fullpurge_enable"),
+    ("fp_autoadd", "fp_autoadd"),
+    ("accmode_p2", "accmode_p2"),
+    ("accmode_pplus", "accmode_pplus"),
+)
+
+_PRINTER_PREFIXES: tuple[str, ...] = (
+    "P2PP - Basic -",
+    "P2PP - SideWipe -",
+    "P2PP - BB3D -",
+    "P2PP - TowerDelta -",
+    "P2PP - FullPurge -",
+    "P2PP - P2 AccMode -",
+    "P2PP - PPlus AccMode -",
+)
+
 
 def on_click():
     sys.exit(0)
@@ -62,212 +113,31 @@ def set_config():
     except (ValueError, OSError):
         return
 
-    # Basic P2PP
-    try:
-        form.printerprofile.setText(cfg["printerprofile"])
-    except KeyError:
-        pass
-    try:
-        form.spliceoffset.setText(cfg["spliceoffset"])
-    except KeyError:
-        pass
-    try:
-        form.extrafilament.setText(cfg["extrafilament"])
-    except KeyError:
-        pass
-    try:
-        form.consolewait.setChecked(cfg["consolewait"])
-    except KeyError:
-        pass
-    try:
-        form.saveunprocessed.setChecked(cfg["saveunprocessed"])
-    except KeyError:
-        pass
-    try:
-        form.absoluteextruder.setChecked(cfg["absoluteextrusion"])
-    except KeyError:
-        pass
-    try:
-        form.convertfilename.setChecked(cfg["addmcf"])
-    except KeyError:
-        pass
-    try:
-        form.linearping_enable.setChecked(cfg["linearpingenable"])
-    except KeyError:
-        pass
-    try:
-        form.linearping.setText(cfg["linearping"])
-    except KeyError:
-        pass
+    for key, widget_attr in _TEXT_FIELDS:
+        if key in cfg:
+            getattr(form, widget_attr).setText(cfg[key])
 
-    # MATERIALS
+    for key, widget_attr in _CHECK_FIELDS:
+        if key in cfg:
+            getattr(form, widget_attr).setChecked(cfg[key])
 
-    try:
+    if "materials" in cfg:
         form.materials.setText(cfg["materials"].replace("\\n", "\n"))
-    except KeyError:
-        pass
-
-    # Sidewipe
-    try:
-        form.sidewipe_enable.setChecked(cfg["sw_enable"])
-    except KeyError:
-        pass
-    try:
-        form.sidewipe_autoadd.setChecked(cfg["sw_autoadd"])
-    except KeyError:
-        pass
-    try:
-        form.sw_xloc.setText(cfg["sw_xloc"])
-    except KeyError:
-        pass
-    try:
-        form.sw_miny.setText(cfg["sw_miny"])
-    except KeyError:
-        pass
-    try:
-        form.sw_maxy.setText(cfg["sw_maxy"])
-    except KeyError:
-        pass
-    try:
-        form.sw_wipeFeedrate.setText(cfg["sw_wiperate"])
-    except KeyError:
-        pass
-
-    # BB3D
-    try:
-        form.bb_enable.setChecked(cfg["bb_enable"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_autoadd.setChecked(cfg["bb_autoadd"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_left.setChecked(cfg["bb_left"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_blobsize.setText(cfg["bb_blobsize"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_coolingtime.setText(cfg["bb_cooling"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_locx.setText(cfg["bb_xloc"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_motorhigh.setText(cfg["bb_motormax"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_motorlow.setText(cfg["bb_motormin"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_fanoffdelay.setText(cfg["bb_fandelay"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_primingblobs.setText(cfg["bb_priming"])
-    except KeyError:
-        pass
-    try:
-        form.bb3d_whacks.setText(cfg["bb_whacks"])
-    except KeyError:
-        pass
-
-    # Towerdelta
-    try:
-        form.towerdelta.setChecked(cfg["tower_enable"])
-    except KeyError:
-        pass
-    try:
-        form.maxdelta.setText(cfg["tower_maxdelta"])
-    except KeyError:
-        pass
-
-    # Full Purge
-    try:
-        form.fullpurge_enable.setChecked(cfg["fp_enable"])
-    except KeyError:
-        pass
-    try:
-        form.fp_autoadd.setChecked(cfg["fp_autoadd"])
-    except KeyError:
-        pass
-    try:
-        form.fp_wipefeedrate.setText(cfg["fp_wiperate"])
-    except KeyError:
-        pass
-
-    # Accessory Mode Palette2
-    try:
-        form.accmode_p2.setChecked(cfg["accmode_p2"])
-    except KeyError:
-        pass
-
-    # Accessory Mode Palette+
-    try:
-        form.accmode_pplus.setChecked(cfg["accmode_pplus"])
-    except KeyError:
-        pass
-    try:
-        form.pplusppm.setText(cfg["accmode_ppm"])
-    except KeyError:
-        pass
-    try:
-        form.pplus_loading.setText(cfg["accmode_lo"])
-    except KeyError:
-        pass
 
     form.statusBar.showMessage("Retrieved previous configuration")
 
 
 def get_config():
-
-    cfg = {"printers": [form.printerlist.currentText()],
-           "prints":  form.printlist.currentData(),
-           "filaments": form.filamentlist.currentData(),
-           "printerprofile": form.printerprofile.text(),
-           "spliceoffset": form.spliceoffset.text(),
-           "extrafilament": form.extrafilament.text(),
-           "consolewait": form.consolewait.isChecked(),
-           "saveunprocessed": form.saveunprocessed.isChecked(),
-           "absoluteextrusion": form.absoluteextruder.isChecked(),
-           "addmcf": form.convertfilename.isChecked(),
-           "linearpingenable": form.linearping_enable.isChecked(),
-           "linearping": form.linearping.text(),
-           "materials": form.materials.toPlainText().replace("\n", "\\n"),
-           "sw_enable": form.sidewipe_enable.isChecked(),
-           "sw_autoadd": form.sidewipe_autoadd.isChecked(),
-           "sw_xloc": form.sw_xloc.text(),
-           "sw_miny": form.sw_miny.text(),
-           "sw_maxy": form.sw_maxy.text(),
-           "sw_wiperate": form.sw_wipeFeedrate.text(),
-           "bb_enable": form.bb_enable.isChecked(),
-           "bb_autoadd": form.bb3d_autoadd.isChecked(),
-           "bb_left": form.bb3d_left.isChecked(),
-           "bb_blobsize": form.bb3d_blobsize.text(),
-           "bb_cooling": form.bb3d_coolingtime.text(),
-           "bb_xloc": form.bb3d_locx.text(),
-           "bb_motormin": form.bb3d_motorlow.text(),
-           "bb_motormax": form.bb3d_motorhigh.text(),
-           "bb_fandelay": form.bb3d_fanoffdelay.text(),
-           "bb_priming": form.bb3d_primingblobs.text(),
-           "bb_whacks": form.bb3d_whacks.text(),
-           "tower_enable": form.towerdelta.isChecked(),
-           "tower_maxdelta": form.maxdelta.text(),
-           "fp_enable": form.fullpurge_enable.isChecked(),
-           "fp_autoadd": form.fp_autoadd.isChecked(),
-           "fp_wiperate": form.fp_wipefeedrate.text(),
-           "accmode_p2": form.accmode_p2.isChecked(),
-           "accmode_pplus": form.accmode_pplus.isChecked(),
-           "accmode_ppm": form.pplusppm.text(),
-           "accmode_lo": form.pplus_loading.text()
+    cfg: dict[str, Any] = {
+        "printers": [form.printerlist.currentText()],
+        "prints": form.printlist.currentData(),
+        "filaments": form.filamentlist.currentData(),
+        "materials": form.materials.toPlainText().replace("\n", "\\n"),
     }
+    for key, widget_attr in _TEXT_FIELDS:
+        cfg[key] = getattr(form, widget_attr).text()
+    for key, widget_attr in _CHECK_FIELDS:
+        cfg[key] = getattr(form, widget_attr).isChecked()
 
     if cfg["printers"] is None or cfg["printers"] == "":
         cfg["printers"] = []
@@ -298,34 +168,29 @@ def get_config():
 
 
 def remove_p2ppconfig(store):
-
-    removeditems = [";P2PP PRINTERPROFILE",
-                    ";P2PP SPLICEOFFSET",
-                    ";P2PP EXTRAENDFILAMENT",
-                    ";P2PP MATERIAL_DEFAULT",
-                    ";P2PP LINEARPINGLENGTH",
-                    ";P2PP CONSOLEWAIT",
-                    ";P2PP SAVEUNPROCESSED",
-                    ";P2PP SIDEWIPE",
-                    ";P2PP WIPEFEEDRATE",
-                    ";P2PP AUTOADDPURGE",
-                    ";P2PP BIGBRAIN3D",
-                    ";P2PP PURGETOWERDELTA",
-                    ";P2PP FULLPURGEREDUCTION",
-                    ";P2PP ACCESSORYMODE",
-                    ";P2PP P+PPM",
-                    ";P2PP P+LOADINGOFFSET",
-                    ]
+    removeditems = [
+        ";P2PP PRINTERPROFILE",
+        ";P2PP SPLICEOFFSET",
+        ";P2PP EXTRAENDFILAMENT",
+        ";P2PP MATERIAL_DEFAULT",
+        ";P2PP LINEARPINGLENGTH",
+        ";P2PP CONSOLEWAIT",
+        ";P2PP SAVEUNPROCESSED",
+        ";P2PP SIDEWIPE",
+        ";P2PP WIPEFEEDRATE",
+        ";P2PP AUTOADDPURGE",
+        ";P2PP BIGBRAIN3D",
+        ";P2PP PURGETOWERDELTA",
+        ";P2PP FULLPURGEREDUCTION",
+        ";P2PP ACCESSORYMODE",
+        ";P2PP P+PPM",
+        ";P2PP P+LOADINGOFFSET",
+    ]
     try:
         gcodelines = store["start_gcode"].split("\\n")
         result = []
         for line in gcodelines:
-            removed = False
-            if line.startswith(";P2PP"):
-                for rlin in removeditems:
-                    if rlin in line:
-                        removed = True
-                        break
+            removed = line.startswith(";P2PP") and any(rlin in line for rlin in removeditems)
             if not removed:
                 result.append(line)
             else:
@@ -335,13 +200,191 @@ def remove_p2ppconfig(store):
         pass
 
 
-def on_config():
+def _build_gcode_blocks(cfg):
+    layergcode = [
+        ";LAYER [layer_num]",
+        ";LAYERHEIGHT [layer_z]",
+    ]
 
-    updated_prints = 0
+    basiccode = [
+        ";P2PP PRINTERPROFILE={}".format(cfg["printerprofile"]),
+        ";P2PP SPLICEOFFSET={}".format(cfg["spliceoffset"]),
+        ";P2PP EXTRAENDFILAMENT={}".format(cfg["extrafilament"]),
+        cfg["materials"],
+    ]
+    if cfg["linearpingenable"]:
+        basiccode.append(";P2PP LINEARPINGLENGTH={}".format(cfg["linearping"]))
+    if cfg["consolewait"]:
+        basiccode.append(";P2PP CONSOLEWAIT")
+    if cfg["saveunprocessed"]:
+        basiccode.append(";P2PP SAVEUNPROCESSED")
+    if cfg["absoluteextrusion"]:
+        basiccode.append(";P2PP ABSOLUTEEXTRUDER")
+
+    if cfg["sw_maxy"] == cfg["sw_miny"]:
+        cfg["sw_wiperate"] = "200"
+
+    swcode = [
+        ";P2PP SIDEWIPELOC=X{}".format(cfg["sw_xloc"]),
+        ";P2PP SIDEWIPEMINY={}".format(cfg["sw_miny"]),
+        ";P2PP SIDEWIPEMAXY={}".format(cfg["sw_maxy"]),
+        ";P2PP WIPEFEEDRATE={}".format(cfg["sw_wiperate"]),
+    ]
+    if cfg["sw_autoadd"]:
+        swcode.append(";P2PP AUTOADDPURGE")
+
+    bbcode = [
+        ";P2PP BIGBRAIN3D_BLOBSIZE = {}".format(cfg["bb_blobsize"]),
+        ";P2PP BIGBRAIN3D_COOLINGTIME = {}".format(cfg["bb_cooling"]),
+        ";P2PP BIGBRAIN3D_PURGEPOSITION = {}".format(cfg["bb_xloc"]),
+        ";P2PP BIGBRAIN3D_MOTORPOWER_HIGH = {}".format(cfg["bb_motormax"]),
+        ";P2PP BIGBRAIN3D_MOTORPOWER_NORMAL = {}".format(cfg["bb_motormin"]),
+        ";P2PP BIGBRAIN3D_FAN_OFF_PAUSE = {}".format(cfg["bb_fandelay"]),
+        ";P2PP BIGBRAIN3D_ENABLE",
+        ";P2PP BIGBRAIN3D_PRIME_BLOBS = {}".format(cfg["bb_priming"]),
+        ";P2PP BIGBRAIN3D_NUMBER_OF_WHACKS = {}".format(cfg["bb_whacks"]),
+    ]
+    if cfg["bb_left"]:
+        bbcode.append(";P2PP BIGBRAIN3D_LEFT_SIDE")
+    if cfg["bb_autoadd"]:
+        bbcode.append(";P2PP AUTOADDPURGE")
+
+    twcode = [";P2PP PURGETOWERDELTA={}".format(cfg["tower_maxdelta"])]
+
+    fpcode = [
+        ";P2PP FULLPURGEREDUCTION",
+        ";P2PP WIPEFEEDRATE={}".format(cfg["fp_wiperate"]),
+    ]
+    if cfg["fp_autoadd"]:
+        fpcode.append(";P2PP AUTOADDPURGE")
+
+    return layergcode, basiccode, swcode, bbcode, twcode, fpcode
+
+
+def _strip_p2pp_printer_prefix(name):
+    if name.startswith("P2PP"):
+        for prefix in _PRINTER_PREFIXES:
+            name = name.replace(prefix, "")
+    return name
+
+
+def _apply_printer_configs(cfg, blocks):
+    layergcode, basiccode, swcode, bbcode, twcode, fpcode = blocks
     updated_printers = 0
-    updated_filaments = 0
 
-    # form.toolBox.setCurrentIndex(7)
+    for name in cfg["printers"]:
+        name = name.strip()
+        if not name:
+            continue
+        updated_printers += 1
+        create_logitem("Generating config based on pinrter profile {} ".format(name), "blue")
+
+        store = copy.deepcopy(configs["printers"][name])
+        remove_p2ppconfig(store)
+
+        store["layer_gcode"] = "\\n".join(layergcode)
+        store["single_extruder_multi_material"] = 1
+        store["use_relative_e_distances"] = 1
+        store["binary_gcode"] = 0
+
+        extra_end = "; EXTRA_CONFIG_VARIABLES\\n; wipe_tower_x = {wipe_tower_x}\\n; wipe_tower_y = {wipe_tower_y}"
+        existing_end = store.get("end_gcode", "")
+        if "; EXTRA_CONFIG_VARIABLES" not in existing_end:
+            store["end_gcode"] = (existing_end + "\\n" + extra_end) if existing_end else extra_end
+
+        if len(store["retract_before_travel"].split(",")) == 1:
+            for item in conf.printer_extend_parameters_comma:
+                if item in store:
+                    store[item] = ",".join([store[item]] * 4)
+            for item in conf.printer_extend_parameters_semicolon:
+                if item in store:
+                    store[item] = ";".join([store[item]] * 4)
+
+        store["start_gcode"] += "\\n" + "\\n".join(basiccode)
+        basic_startcode = store["start_gcode"]
+        base_name = _strip_p2pp_printer_prefix(name)
+
+        create_logitem("--> BASIC CONFIG")
+        conf.writeconfig("printer", "P2PP - Basic -" + base_name, store)
+
+        variants = (
+            ("sw_enable", "--> SideWipe CONFIG", "P2PP - SideWipe -", "\\n".join(swcode)),
+            ("bb_enable", "--> BigBrain 3D CONFIG", "P2PP - BB3D -", "\\n".join(bbcode)),
+            ("tower_enable", "--> Tower Delta CONFIG", "P2PP - TowerDelta -", "\\n".join(twcode)),
+            ("fp_enable", "--> Full Purge Reduction CONFIG", "P2PP - FullPurge -", "\\n".join(fpcode)),
+            ("accmode_p2", "--> P2PP Accessory Mode Config", "P2PP - P2 AccMode -", ";P2PP ACCESSORYMODE_MAF"),
+        )
+        for flag_key, log_msg, prefix, extra_code in variants:
+            if cfg[flag_key]:
+                create_logitem(log_msg)
+                store["start_gcode"] = basic_startcode + "\\n" + extra_code
+                conf.writeconfig("printer", prefix + base_name, store)
+
+        if cfg["accmode_pplus"]:
+            create_logitem("--> P2PP Accessory Mode Config")
+            store["start_gcode"] = (
+                basic_startcode
+                + "\\n;P2PP ACCESSORYMODE_MSF"
+                + "\\n;P2PP P+PPM={}".format(cfg["accmode_ppm"])
+                + "\\n;P2PP P+LOADINGOFFSET={}".format(cfg["accmode_lo"])
+            )
+            store["extra_loading_move"] = 0
+            store["cooling_tube_length"] = 0
+            store["cooling_tube_retraction"] = 0
+            store["parking_pos_retraction"] = 0
+            conf.writeconfig("printer", "P2PP - PPlus AccMode -" + base_name, store)
+
+    return updated_printers
+
+
+def _apply_print_configs(cfg):
+    updated_prints = 0
+    for name in cfg["prints"]:
+        name = name.strip()
+        updated_prints += 1
+        create_logitem("Generating config based on print profile {}".format(name))
+        store_prt = copy.deepcopy(configs["prints"][name])
+
+        if cfg["addmcf"]:
+            out_fmt = store_prt.get("output_filename_format", "[input_filename_base].gcode")
+            if ".mcf." not in out_fmt:
+                store_prt["output_filename_format"] = out_fmt.replace(".gcode", ".mcf.gcode")
+        store_prt["post_process"] = conf.scriptname()
+        store_prt["single_extruder_multi_material_priming"] = "0"
+        store_prt["min_skirt_length"] = "0"
+        store_prt["skirts"] = "0"
+        store_prt["compatible_printers_condition"] = ""
+        conf.writeconfig("print", "P2PP - " + name, store_prt)
+    return updated_prints
+
+
+def _apply_filament_configs(cfg):
+    updated_filaments = 0
+    for name in cfg["filaments"]:
+        name = name.strip()
+        updated_filaments += 1
+        create_logitem("Generating config based on  filament profile {}".format(name))
+        store = copy.deepcopy(configs["filaments"][name])
+        store["compatible_printers_condition"] = ""
+        store["filament_ramming_parameters"] = (
+            "10 10| 0.05 6.6 0.45 6.8 0.95 7.8 1.45 8.3 1.95 9.7 "
+            "2.45 10 2.95 7.6 3.45 7.6 3.95 7.6 4.45 7.6 4.95 7.6"
+        )
+        store["filament_minimal_purge_on_wipe_tower"] = 0
+        store["filament_cooling_final_speed"] = 0
+        store["filament_cooling_initial_speed"] = 0
+        store["filament_cooling_moves"] = 0
+        store["filament_toolchange_delay"] = 0
+        store["filament_unload_time"] = 0
+        store["filament_unloading_speed"] = 0
+        store["filament_unloading_speed_start"] = 0
+        store["filament_loading_speed"] = 0
+        store["filament_loading_speed_start"] = 0
+        conf.writeconfig("filament", "P2PP - " + name, store)
+    return updated_filaments
+
+
+def on_config():
     try:
         create_logitem("Processing started...")
         form.statusBar.showMessage("Processing...")
@@ -370,216 +413,16 @@ def on_config():
             form.toolBox.setCurrentIndex(7)
             return
 
-        # LAYERCONFIG
+        blocks = _build_gcode_blocks(cfg)
+        updated_printers = _apply_printer_configs(cfg, blocks)
+        updated_prints = _apply_print_configs(cfg)
+        updated_filaments = _apply_filament_configs(cfg)
 
-        layergcode = [
-            ";LAYER [layer_num]",
-            ";LAYERHEIGHT [layer_z]"
-        ]
-
-        # BASICCONFIG
-
-        basiccode = [
-            ";P2PP PRINTERPROFILE={}".format(cfg["printerprofile"]),
-            ";P2PP SPLICEOFFSET={}".format(cfg["spliceoffset"]),
-            ";P2PP EXTRAENDFILAMENT={}".format(cfg["extrafilament"]),
-            cfg["materials"]
-
-        ]
-
-        if cfg["linearpingenable"]:
-            basiccode.append(";P2PP LINEARPINGLENGTH={}".format(cfg["linearping"]))
-
-        if cfg["consolewait"]:
-            basiccode.append(";P2PP CONSOLEWAIT")
-
-        if cfg["saveunprocessed"]:
-            basiccode.append(";P2PP SAVEUNPROCESSED")
-
-        if cfg["absoluteextrusion"]:
-            basiccode.append(";P2PP ABSOLUTEEXTRUDER")
-
-        # sidewipe code
-
-        if cfg["sw_maxy"] == cfg["sw_miny"]:
-            cfg["sw_wiperate"] = "200"
-
-        swcode = [
-            ";P2PP SIDEWIPELOC=X{}".format(cfg["sw_xloc"]),
-            ";P2PP SIDEWIPEMINY={}".format(cfg["sw_miny"]),
-            ";P2PP SIDEWIPEMAXY={}".format(cfg["sw_maxy"]),
-            ";P2PP WIPEFEEDRATE={}".format(cfg["sw_wiperate"])
-        ]
-
-        if cfg["sw_autoadd"]:
-            swcode.append(";P2PP AUTOADDPURGE")
-
-        # big brain 3d code
-
-        bbcode = [
-            ";P2PP BIGBRAIN3D_BLOBSIZE = {}".format(cfg["bb_blobsize"]),
-            ";P2PP BIGBRAIN3D_COOLINGTIME = {}".format(cfg["bb_cooling"]),
-            ";P2PP BIGBRAIN3D_PURGEPOSITION = {}".format(cfg["bb_xloc"]),
-            ";P2PP BIGBRAIN3D_MOTORPOWER_HIGH = {}".format(cfg["bb_motormax"]),
-            ";P2PP BIGBRAIN3D_MOTORPOWER_NORMAL = {}".format(cfg["bb_motormin"]),
-            ";P2PP BIGBRAIN3D_FAN_OFF_PAUSE = {}".format(cfg["bb_fandelay"]),
-            ";P2PP BIGBRAIN3D_ENABLE",
-            ";P2PP BIGBRAIN3D_PRIME_BLOBS = {}".format(cfg["bb_priming"]),
-            ";P2PP BIGBRAIN3D_NUMBER_OF_WHACKS = {}".format(cfg["bb_whacks"])]
-
-        if cfg["bb_left"]:
-            bbcode.append(";P2PP BIGBRAIN3D_LEFT_SIDE")
-
-        if cfg["bb_autoadd"]:
-            bbcode.append(";P2PP AUTOADDPURGE")
-
-        # tower delta
-        #############
-
-        twcode = [
-            ";P2PP PURGETOWERDELTA={}".format(cfg["tower_maxdelta"])
-        ]
-
-        # full purge
-        #############
-
-        fpcode = [
-            ";P2PP FULLPURGEREDUCTION",
-            ";P2PP WIPEFEEDRATE={}".format(cfg["fp_wiperate"])
-        ]
-
-        if cfg["fp_autoadd"]:
-            fpcode.append(";P2PP AUTOADDPURGE")
-
-        for i in cfg["printers"]:
-
-            i = i.strip()
-            if len(i) > 0:
-                updated_printers += 1
-                create_logitem("Generating config based on pinrter profile {} ".format(i), "blue")
-
-                store = copy.deepcopy(configs["printers"][i])
-
-
-                remove_p2ppconfig(store)
-
-                store["layer_gcode"] = "\\n".join(layergcode)
-
-                store["single_extruder_multi_material"] = 1
-                store["use_relative_e_distances"] = 1
-                store["binary_gcode"] = 0
-
-                extra_end = "; EXTRA_CONFIG_VARIABLES\\n; wipe_tower_x = {wipe_tower_x}\\n; wipe_tower_y = {wipe_tower_y}"
-                existing_end = store.get("end_gcode", "")
-                if "; EXTRA_CONFIG_VARIABLES" not in existing_end:
-                    store["end_gcode"] = (existing_end + "\\n" + extra_end) if existing_end else extra_end
-
-                tmp = store["retract_before_travel"].split(",")
-                if len(tmp) == 1:
-                    for item in conf.printer_extend_parameters_comma:
-                        try:
-                            store[item] = ",".join([store[item], store[item], store[item], store[item]])
-                        except KeyError:
-                            pass
-                    for item in conf.printer_extend_parameters_semicolon:
-                        try:
-                            store[item] = ";".join([store[item], store[item], store[item], store[item]])
-                        except KeyError:
-                            pass
-
-                store["start_gcode"] += "\\n"+"\\n".join(basiccode)
-                basic_startcode = store["start_gcode"]
-
-                create_logitem("--> BASIC CONFIG")
-
-                if i.startswith("P2PP"):
-                    i = i.replace("P2PP - Basic -", "")
-                    i = i.replace("P2PP - SideWipe -", "")
-                    i = i.replace("P2PP - BB3D -", "")
-                    i = i.replace("P2PP - TowerDelta -", "")
-                    i = i.replace("P2PP - FullPurge -", "")
-                    i = i.replace("P2PP - P2 AccMode -", "")
-                    i = i.replace("P2PP - PPlus AccMode -", "")
-
-                conf.writeconfig("printer", "P2PP - Basic -" + i, store)
-
-                if cfg["sw_enable"]:
-                    create_logitem("--> SideWipe CONFIG")
-                    store["start_gcode"] = basic_startcode + "\\n" + "\\n".join(swcode)
-                    conf.writeconfig("printer", "P2PP - SideWipe -" + i, store)
-
-                if cfg["bb_enable"]:
-                    create_logitem("--> BigBrain 3D CONFIG")
-                    store["start_gcode"] = basic_startcode + "\\n" + "\\n".join(bbcode)
-                    conf.writeconfig("printer", "P2PP - BB3D -" + i, store)
-
-                if cfg["tower_enable"]:
-                    create_logitem("--> Tower Delta CONFIG")
-                    store["start_gcode"] = basic_startcode + "\\n" + "\\n".join(twcode)
-                    conf.writeconfig("printer", "P2PP - TowerDelta -" + i, store)
-
-                if cfg["fp_enable"]:
-                    create_logitem("--> Full Purge Reduction CONFIG")
-                    store["start_gcode"] = basic_startcode + "\\n" + "\\n".join(fpcode)
-                    conf.writeconfig("printer", "P2PP - FullPurge -" + i, store)
-
-                if cfg["accmode_p2"]:
-                    create_logitem("--> P2PP Accessory Mode Config")
-                    store["start_gcode"] = basic_startcode + "\\n;P2PP ACCESSORYMODE_MAF"
-                    conf.writeconfig("printer", "P2PP - P2 AccMode -" + i, store)
-
-                if cfg["accmode_pplus"]:
-                    create_logitem("--> P2PP Accessory Mode Config")
-                    basic_startcode = basic_startcode + "\\n;P2PP ACCESSORYMODE_MSF"
-                    basic_startcode = basic_startcode + "\\n;P2PP P+PPM={}".format(cfg["accmode_ppm"])
-                    basic_startcode = basic_startcode + "\\n;P2PP P+LOADINGOFFSET={}".format(cfg["accmode_lo"])
-                    store["start_gcode"] = basic_startcode
-
-                    store["extra_loading_move"] = 0
-                    store["cooling_tube_length"] = 0
-                    store["cooling_tube_retraction"] = 0
-                    store["parking_pos_retraction"] = 0
-
-                    conf.writeconfig("printer", "P2PP - PPlus AccMode -" + i, store)
-
-        for i in cfg["prints"]:
-            i = i.strip()
-            updated_prints += 1
-            create_logitem("Generating config based on print profile {}".format(i))
-            store_prt = copy.deepcopy(configs["prints"][i])
-
-            if cfg["addmcf"]:
-                name = store_prt.get("output_filename_format", "[input_filename_base].gcode")
-                if ".mcf." not in name:
-                    store_prt["output_filename_format"] = name.replace(".gcode", ".mcf.gcode")
-            store_prt["post_process"] = conf.scriptname()
-            store_prt["single_extruder_multi_material_priming"] = "0"
-            store_prt["min_skirt_length"] = "0"
-            store_prt["skirts"] = "0"
-            store_prt["compatible_printers_condition"] = ""
-            conf.writeconfig("print", "P2PP - "+i, store_prt)
-
-        for i in cfg["filaments"]:
-            i = i.strip()
-            updated_filaments += 1
-            create_logitem("Generating config based on  filament profile {}".format(i))
-            store = copy.deepcopy(configs["filaments"][i])
-            store["compatible_printers_condition"] = ""
-            store["filament_ramming_parameters"] = "10 10| 0.05 6.6 0.45 6.8 0.95 7.8 1.45 8.3 1.95 9.7 2.45 10 2.95 7.6 3.45 7.6 3.95 7.6 4.45 7.6 4.95 7.6"
-            store["filament_minimal_purge_on_wipe_tower"] = 0
-            store["filament_cooling_final_speed"] = 0
-            store["filament_cooling_initial_speed"] = 0
-            store["filament_cooling_moves"] = 0
-            store["filament_toolchange_delay"] = 0
-            store["filament_unload_time"] = 0
-            store["filament_unloading_speed"] = 0
-            store["filament_unloading_speed_start"] = 0
-            store["filament_loading_speed"] = 0
-            store["filament_loading_speed_start"] = 0
-            conf.writeconfig("filament", "P2PP - "+i, store)
-
-        create_logitem("Updated {} printer, {} print and {} filament profiles".format(updated_printers, updated_prints, updated_filaments))
-
+        create_logitem(
+            "Updated {} printer, {} print and {} filament profiles".format(
+                updated_printers, updated_prints, updated_filaments
+            )
+        )
         form.statusBar.showMessage("Processing Completed, see log panel for info")
 
     except Exception as e:
@@ -598,24 +441,16 @@ def populate_dropdowns():
     global form, configs
 
     check = form.includeDefault.isChecked()
-
-    form.printerlist.clear()
-    for printer in configs["printers"].keys():
-        if check or not printer.startswith("(default) -"):
-            form.printerlist.addItem(printer)
-    form.printerlist.setCurrentIndex(-1)
-
-    form.printlist.clear()
-    for prnt in configs["prints"].keys():
-        if check or not prnt.startswith("(default) -"):
-            form.printlist.addItem(prnt)
-    form.printlist.setCurrentIndex(-1)
-
-    form.filamentlist.clear()
-    for filament in configs["filaments"].keys():
-        if check or not filament.startswith("(default) -"):
-            form.filamentlist.addItem(filament)
-    form.filamentlist.setCurrentIndex(-1)
+    for category, widget in (
+        ("printers", form.printerlist),
+        ("prints", form.printlist),
+        ("filaments", form.filamentlist),
+    ):
+        widget.clear()
+        for entry in configs[category].keys():
+            if check or not entry.startswith("(default) -"):
+                widget.addItem(entry)
+        widget.setCurrentIndex(-1)
 
 
 def init_gui():
@@ -627,41 +462,35 @@ def init_gui():
     form = Form()
     form.setupUi(window)
 
-    printers = conf.get_configs("printer")
-    for p in printers:
+    for p in conf.get_configs("printer"):
         if not p.endswith(".ini"):
             continue
-        tmpStore = {}
+        tmpStore: dict[str, Any] = {}
         conf.loadconfig("printer", p, tmpStore)
-        p = p[:-4]
-        configs["printers"][p] = tmpStore
-        # try:
-        #     if not tmpStore["single_extruder_multi_material"] == "1":
-        form.printerlist.addItem(p)
-        # except KeyError:
-        #     pass
+        name = p[:-4]
+        configs["printers"][name] = tmpStore
+        form.printerlist.addItem(name)
 
-    prints = conf.get_configs("print")
-    prints = [p for p in prints if p.endswith(".ini")]
-    for prt in prints:
+    for prt in conf.get_configs("print"):
+        if not prt.endswith(".ini"):
+            continue
         tmpStore = {}
         conf.loadconfig("print", prt, tmpStore)
-        prt = prt[:-4]
-        form.printlist.addItem(prt)
-        configs["prints"][prt] = tmpStore
+        name = prt[:-4]
+        form.printlist.addItem(name)
+        configs["prints"][name] = tmpStore
 
-    filaments = conf.get_configs("filament")
-    filaments = [p for p in filaments if p.endswith(".ini")]
-
-    for fil in filaments:
+    for fil in conf.get_configs("filament"):
+        if not fil.endswith(".ini"):
+            continue
         tmpStore = {}
         conf.loadconfig("filament", fil, tmpStore)
         # filter for 1.75mm filaments only  1.65 -- 1.85
         try:
             if abs(float(tmpStore["filament_diameter"]) - 1.75) < 0.10:
-                fil = fil[:-4]
-                form.filamentlist.addItem(fil)
-                configs["filaments"][fil] = tmpStore
+                name = fil[:-4]
+                form.filamentlist.addItem(name)
+                configs["filaments"][name] = tmpStore
         except (KeyError, ValueError, TypeError):
             pass
 
