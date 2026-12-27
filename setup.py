@@ -74,10 +74,6 @@ if sys.platform.startswith('linux'):
         author_email=__email__,
         packages=find_packages(),
         py_modules=['version', 'image_rc'],
-        package_data={
-            'p2pp': ['*.ui'],
-            '': ['version.py']
-        },
         install_requires=[
             'PyQt5>=5.15.0,<5.15.12',
             'PyQtWebEngine>=5.15.0',

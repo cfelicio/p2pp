@@ -2,5 +2,5 @@ include version.py
 include image_rc.py
 include p2pp.desktop
 include icons/icon.ico
-include p2pp/*.ui
+include *.ui
 include scripts/*.sh
