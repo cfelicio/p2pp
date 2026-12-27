@@ -35,7 +35,7 @@ jobs:
           python3 tests/test_p3_output_name_checks.py
       - name: Check for unresolved merge-conflict markers
         run: |
-          ! git grep -nE '^(<<<<<<<|=======|>>>>>>>)( |$)' -- ':!docs/code-review-2026-08-23.md'
+          ! git grep -nE '^(<<<<<<<|=======|>>>>>>>)( |$)'
 
   quality-and-audit:
     name: Correctness lint & dependency audit

@@ -1,114 +1,81 @@
 # Code Overview
 
+## [P2PP.py](https://github.com/cfelicio/p2pp/blob/master/P2PP.py)
 
-## [p2ppparams.py](https://github.com/vhspace/p2pp/blob/master/p2pp/p2ppparams.py)
+Repository entry script delegating to `p2pp.main.main()`.
 
+## [p2pp/main.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/main.py)
 
-Here will all the P2PP parameters be checked and mapped to their corresponding variables. These variables can be used throughout the project.
+CLI (`--cli`), configurator (`-config`), and GUI entry-point dispatcher. Installs `p2pp.headless` into `sys.modules["p2pp.gui"]` before importing submodules in headless `--cli` mode.
 
+## [p2pp/p2ppparams.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/p2ppparams.py)
 
-## [psconfig.py](https://github.com/vhspace/p2pp/blob/master/p2pp/psconfig.py)
+Parses `;P2PP` directives and maps them into `p2pp/variables.py`.
 
+## [p2pp/psconfig.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/psconfig.py)
 
-All the settings and parameters from PrusaSlicer are being stripped from the generated gcode.
+Scans slicer configuration comments (PrusaSlicer and OrcaSlicer) from the generated G-code.
 
+## [p2pp/gcode.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/gcode.py)
 
-## [gcode.py](https://github.com/vhspace/p2pp/blob/master/p2pp/gcode.py)
+Parses, categorizes, manipulates, and emits G-code commands.
 
+## [p2pp/mcf.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/mcf.py)
 
-All gcode commands are getting stripped from the gcode file and categorised by type. The gcode also gets manipulated using the functions provided in the file.
+Main two-pass post-processing pipeline coordinating parsing, tower/sidewipe handling, Omega/Palette 3 output assembly, and upload.
 
+## [p2pp/omega.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/omega.py)
 
-## [mcf.py](https://github.com/vhspace/p2pp/blob/master/p2pp/mcf.py)
+Generates Palette 2 Omega O-code headers, Palette 2+ `MSF1.4` headers, and Palette 3 `meta.json`/`palette.json` payloads.
 
+## [p2pp/pings.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/pings.py)
 
-Contains the main logic for processing the gcode. (It links all the features here)
+Generates connected-mode and accessory-mode ping sequences (including `G2`/`G3` arc splitting).
 
+## [p2pp/p3_upload.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/p3_upload.py)
 
-## [omega.py](https://github.com/vhspace/p2pp/blob/master/p2pp/omega.py)
+Handles Palette 3 HTTP upload (both Qt-free headless and interactive GUI) and device web preview.
 
+## [p2pp/sidewipe.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/sidewipe.py)
 
-Generate the Omega; Header that drives the Palette to p2pp_process_file filament.  
-All the splice lengths and splice algorithms are inserted into this file.
+Implements generic side-wipe, BigBrain3D, and Blobster purge sequences.
 
+## [p2pp/purgetower.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/purgetower.py)
 
-## [pings.py](https://github.com/vhspace/p2pp/blob/master/p2pp/pings.py)
+Implements full-purge-reduction tower generation and retraction helpers.
 
+## [p2pp/manualswap.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/manualswap.py)
 
-Contains the logic for inserting pings.
+Implements manual filament swap pause/unpause sequences.
 
+## [p2pp/checkversion.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/checkversion.py)
 
-## [p3_upload.py](https://github.com/vhspace/p2pp/blob/master/p2pp/p3_upload.py)
+Performs verified HTTPS version checks against `cfelicio/p2pp`.
 
+## [p2pp/variables.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/variables.py)
 
-Code for uploading to the P3 (Pro).
+Holds per-run state defaults, `reset_run_state()`, and Palette 3 hostname/output-name validation helpers.
 
+## [p2pp/gui.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/gui.py) & [p2pp/headless.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/headless.py)
 
-## [side_wipe.py](https://github.com/vhspace/p2pp/blob/master/p2pp/sidewipe.py)
+PyQt5 desktop UI (`gui.py`) and Qt-free headless CLI logging shim (`headless.py`).
 
+## [p2pp/uifiles.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/uifiles.py)
 
-Contains side wipe logic.
+Resolves `.ui` asset paths across local checkout, installed `/usr/share/p2pp`, and packaged bundles.
 
+## [p2pp/formatnumbers.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/formatnumbers.py)
 
-## [purgetower.py](https://github.com/vhspace/p2pp/blob/master/p2pp/purgetower.py)
+Formats numbers into Mosaic big-endian hexified float and integer notations.
 
+## [p2pp/colornames.py](https://github.com/cfelicio/p2pp/blob/master/p2pp/colornames.py)
 
-Contains purge tower logic.
+Maps hex RGB filament colors to nearest HTML color names.
 
+## [config/](https://github.com/cfelicio/p2pp/tree/master/config)
 
-## [manualswap.py](https://github.com/vhspace/p2pp/blob/master/p2pp/manualswap.py)
+PyQt5 PrusaSlicer configurator (`config_gui.py`, `prusaconfig.py`, `qdroptarget.py`, `qmulticombo.py`).
 
+## [setup.py](https://github.com/cfelicio/p2pp/blob/master/setup.py)
 
-Contains manual swap logic.
-
-
-## [checkversion.py](https://github.com/vhspace/p2pp/blob/master/p2pp/checkversion.py)
-
-
-Contains check version logic.
-
-
-## [variables.py](https://github.com/vhspace/p2pp/blob/master/p2pp/variables.py)
-
-
-Contains all the variables with their default values.
-
-
-## [gui.py](https://github.com/vhspace/p2pp/blob/master/p2pp/gui.py)
-
-Contains gui logic.
-
-## [formatnumbers.py](https://github.com/vhspace/p2pp/blob/master/p2pp/formatnumbers.py)
-
-
-Helper for formatting numbers.
-
-
-## [colornames.py](https://github.com/vhspace/p2pp/blob/master/p2pp/colornames.py)
-
-
-Helper for determining the name of colors.
-
-
-## [P2PP.py](https://github.com/vhspace/p2pp/blob/master/P2PP.py)
-
-
-Main application code. (This does not contain any post processor logic)
-
-
-## [setup.py](https://github.com/vhspace/p2pp/blob/master/setup.py)
-
-
-Used to build the application.
-
-
-## [genpreview.py](https://github.com/vhspace/p2pp/blob/master/p2pp/genpreview.py)
-
-
-Developer tool to visualize the preview. (Not yet tested)
-
-
-## [tower.py](https://github.com/vhspace/p2pp/blob/master/tower/tower.py)
-
-
-Developer tool to test purge tower generation algorithms. (Not yet tested)
+Packaging configuration for Windows (`cx_Freeze`), macOS (`py2app`), and Linux (`setuptools`/RPM/DEB).
