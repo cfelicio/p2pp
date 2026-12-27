@@ -353,31 +353,32 @@ def test_shipped_prusaslicer_profiles_valid_for_ps298():
         "single_extruder_multi_material_infill",
     }
 
-    for fname, is_p3 in (("Palette2.ini", False), ("Palette3.ini", True)):
-        path = os.path.join(ROOT, "profiles", "prusaslicer", fname)
-        raw_lines = open(path, encoding="utf-8").read().splitlines()
-        # No bare ';P2PP' or '; wipe_tower_' lines that Boost read_ini would strip as comments
-        assert not any(line.lstrip().startswith(";P2PP") for line in raw_lines), fname
-        assert not any(line.lstrip().startswith("; wipe_tower_") for line in raw_lines), fname
+    for slicer_dir in ("prusaslicer", "orcaslicer"):
+        for fname, is_p3 in (("Palette2.ini", False), ("Palette3.ini", True)):
+            path = os.path.join(ROOT, "profiles", slicer_dir, fname)
+            raw_lines = open(path, encoding="utf-8").read().splitlines()
+            # No bare ';P2PP' or '; wipe_tower_' lines that Boost read_ini would strip as comments
+            assert not any(line.lstrip().startswith(";P2PP") for line in raw_lines), path
+            assert not any(line.lstrip().startswith("; wipe_tower_") for line in raw_lines), path
 
-        parser = configparser.RawConfigParser()
-        parser.read(path, encoding="utf-8")
-        printer_sec = "printer:Palette 3 MM" if is_p3 else "printer:Palette 2 MM"
-        print_sec = "print:Palette 3 MM" if is_p3 else "print:Palette 2 MM"
-        assert parser.has_section(printer_sec)
-        assert parser.has_section(print_sec)
+            parser = configparser.RawConfigParser()
+            parser.read(path, encoding="utf-8")
+            printer_sec = "printer:Palette 3 MM" if is_p3 else "printer:Palette 2 MM"
+            print_sec = "print:Palette 3 MM" if is_p3 else "print:Palette 2 MM"
+            assert parser.has_section(printer_sec), path
+            assert parser.has_section(print_sec), path
 
-        printer_opts = dict(parser.items(printer_sec))
-        assert not (set(printer_opts) & invalid_keys)
-        assert printer_opts["binary_gcode"] == "0"
-        assert printer_opts["use_relative_e_distances"] == "1"
-        assert ";P2PP PRINTERPROFILE=" in printer_opts["start_gcode"]
-        assert "PINGPONG_SPLICE" not in printer_opts["start_gcode"]
-        assert "; EXTRA_CONFIG_VARIABLES" in printer_opts["end_gcode"]
-        assert "{wipe_tower_x}" in printer_opts["end_gcode"]
-        if is_p3:
-            assert ";P2PP P3_UPLOADFILE" in printer_opts["start_gcode"]
-            assert printer_opts["thumbnails"] == "640x480/PNG"
+            printer_opts = dict(parser.items(printer_sec))
+            assert not (set(printer_opts) & invalid_keys), path
+            assert printer_opts["binary_gcode"] == "0", path
+            assert printer_opts["use_relative_e_distances"] == "1", path
+            assert ";P2PP PRINTERPROFILE=" in printer_opts["start_gcode"], path
+            assert "PINGPONG_SPLICE" not in printer_opts["start_gcode"], path
+            assert "; EXTRA_CONFIG_VARIABLES" in printer_opts["end_gcode"], path
+            assert "{wipe_tower_x}" in printer_opts["end_gcode"], path
+            if is_p3:
+                assert ";P2PP P3_UPLOADFILE" in printer_opts["start_gcode"], path
+                assert printer_opts["thumbnails"] == "640x480/PNG", path
 
     # Palette3-cli.ini remains flat, sets binary_gcode=0, and omits upload directives
     cli_path = os.path.join(ROOT, "profiles", "prusaslicer", "Palette3-cli.ini")
