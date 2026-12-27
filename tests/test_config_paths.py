@@ -156,9 +156,42 @@ def test_save_and_load_roundtrip_without_touching_ui():
             assert fake_form.printerprofile.text() == "0" * 16
 
 
+def test_omega_inspect_supports_16_and_32_char_ids_and_mcfx():
+    """omega_inspect extracts 16-char P2, 32-char P3 O22, and .mcfx meta.json IDs (AUD-042)."""
+    import json
+    import zipfile
+
+    fake_form = _make_fake_form(printerprofile="")
+    fake_form.log = mock.MagicMock()
+
+    p2_id = "0123456789ABCDEF"
+    p3_id = "0123456789ABCDEF0123456789ABCDEF"
+
+    with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(config_gui, "form", fake_form):
+        p2_file = os.path.join(tmpdir, "p2.gcode")
+        with open(p2_file, "w", encoding="utf-8") as fh:
+            fh.write(f"O21 D0014\nO22 D{p2_id.lower()}\n")
+        prusaconfig.omega_inspect(p2_file)
+        assert fake_form.printerprofile.text() == p2_id
+
+        p3_gcode = os.path.join(tmpdir, "p3.gcode")
+        with open(p3_gcode, "w", encoding="utf-8") as fh:
+            fh.write(f"O22 D{p3_id.lower()}\n")
+        prusaconfig.omega_inspect(p3_gcode)
+        assert fake_form.printerprofile.text() == p3_id
+
+        mcfx_file = os.path.join(tmpdir, "job.mcfx")
+        with zipfile.ZipFile(mcfx_file, "w") as zf:
+            zf.writestr("meta.json", json.dumps({"printerProfile": {"id": p3_id.lower()}}))
+        fake_form.printerprofile.setText("")
+        prusaconfig.omega_inspect(mcfx_file)
+        assert fake_form.printerprofile.text() == p3_id
+
+
 if __name__ == "__main__":
     test_config_file_never_targets_ui_asset()
     test_os_specific_config_dirs()
     test_prusaconfig_folder_and_missing_dir()
     test_save_and_load_roundtrip_without_touching_ui()
+    test_omega_inspect_supports_16_and_32_char_ids_and_mcfx()
     print("PASS: config path tests")

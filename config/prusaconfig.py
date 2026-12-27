@@ -7,7 +7,10 @@ __email__ = 'P2PP@pandora.be'
 
 import sys
 import os
+import json
+import re
 import shlex
+import zipfile
 import configparser
 import config.config_gui as conf
 
@@ -169,7 +172,23 @@ def writeconfig(tpe, inifile, outstore):
         conf.create_logitem("error writing config file {}".format(inifile), "red")
 
 
+_O22_PROFILE_RE = re.compile(r"O22\s+D([0-9A-Fa-f]{16,32})\b")
+
+
 def omega_inspect(file):
+    if zipfile.is_zipfile(file):
+        try:
+            with zipfile.ZipFile(file) as zf:
+                meta = json.loads(zf.read("meta.json").decode("utf-8"))
+            printerid = str(meta.get("printerProfile", {}).get("id", "")).strip().upper()
+            if len(printerid) in (16, 32) and all(ch in "0123456789ABCDEF" for ch in printerid):
+                conf.form.printerprofile.setText(printerid)
+                conf.create_logitem("Retrieved printer profile ID {} from {}".format(printerid, file))
+                conf.form.statusBar.showMessage("Retrieved printer profile ID {} from {}".format(printerid, file))
+                return
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            pass
+
     try:
         with open(file, "r", encoding="utf8") as inf:
             lines = inf.readlines()
@@ -178,9 +197,9 @@ def omega_inspect(file):
         return
 
     for item in lines:
-        pos = item.find("O22 D")
-        if pos != -1:
-            printerid = item[pos+5:pos+21].upper()
+        match = _O22_PROFILE_RE.search(item)
+        if match:
+            printerid = match.group(1).upper()
             conf.form.printerprofile.setText(printerid)
             conf.create_logitem("Retrieved printer profile ID {} from {}".format(printerid, file))
             conf.form.statusBar.showMessage("Retrieved printer profile ID {} from {}".format(printerid, file))

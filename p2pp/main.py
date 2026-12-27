@@ -85,7 +85,7 @@ def main():
                 gui.create_logitem("<b>open -W -a P2PP.app --args</b>", "red")
 
             if platformD == 'Linux':
-                linux_cmd = shlex.quote(os.path.join(os.path.dirname(sys.argv[0]), "P2PP"))
+                linux_cmd = shlex.quote(os.path.join(os.path.dirname(sys.argv[0]), "p2pp"))
                 gui.create_logitem("<b>{}</b>".format(linux_cmd), "red")
 
             if platformD == 'Windows':

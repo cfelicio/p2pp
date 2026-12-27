@@ -7,7 +7,6 @@ __email__ = 'P2PP@pandora.be'
 
 from PyQt5.QtWidgets import QPushButton
 import config.prusaconfig as prusaconfig
-import sys
 
 
 class QDropTarget(QPushButton):
@@ -32,10 +31,9 @@ class QDropTarget(QPushButton):
         data = event.mimeData()
         urls = data.urls()
         if urls and urls[0].scheme() == 'file':
-            filepath = str(urls[0].path())
-            if sys.platform == 'win32':
-                filepath = filepath[1:]
-            pp = prusaconfig.omega_inspect(filepath)
+            filepath = urls[0].toLocalFile()
+            if filepath:
+                prusaconfig.omega_inspect(filepath)
             event.acceptProposedAction()
 
 
