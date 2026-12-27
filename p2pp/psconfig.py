@@ -432,7 +432,7 @@ def parse_config_parameters():
                         filament_string[i] = v.filament_type[i]
                 if filament_string:
                     v.filament_type = filament_string
-                    v.used_filament_types = list(set(filament_string))
+                    v.used_filament_types = list(dict.fromkeys(filament_string))
 
             continue
 

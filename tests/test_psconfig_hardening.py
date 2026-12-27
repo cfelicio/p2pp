@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import subprocess
 import sys
 import unittest.mock as mock
 import warnings
@@ -71,8 +72,27 @@ def test_mcf_sidewipe_skirts_warning_uses_semver_for_ps_210():
     assert not any("SIDEWIPE and SKIRTS" in w for w in _run_config_check("No version info detected"))
 
 
+def test_used_filament_types_order_is_deterministic_across_hash_seeds():
+    """used_filament_types must preserve deterministic order across PYTHONHASHSEED values (AUD-040)."""
+    code = (
+        "import os, sys; os.environ['P2PP_HEADLESS']='1'; "
+        "import p2pp.headless; sys.modules['p2pp.gui']=p2pp.headless; "
+        "import p2pp.variables as v, p2pp.psconfig as ps; "
+        "v.input_gcode=['; filament_type = PLA;PETG;ABS;TPU;PLA']; "
+        "ps.parse_config_parameters(); print(','.join(v.used_filament_types))"
+    )
+    results = set()
+    for seed in ("1", "2", "3", "4", "5"):
+        env = dict(os.environ, PYTHONHASHSEED=seed)
+        res = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=env, capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+        results.add(res.stdout.strip())
+    assert results == {"PLA,PETG,ABS,TPU"}, f"Non-deterministic orderings: {results}"
+
+
 if __name__ == "__main__":
     test_no_syntax_warnings_in_source()
     test_ty_offset_and_profile_type_override_and_ps_210()
     test_mcf_sidewipe_skirts_warning_uses_semver_for_ps_210()
+    test_used_filament_types_order_is_deterministic_across_hash_seeds()
     print("PASS: psconfig hardening tests")
