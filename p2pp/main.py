@@ -112,17 +112,7 @@ def main():
             sys.exit()
 
         except Exception as e:
-            gui.create_emptyline()
-            gui.log_warning("We're sorry but an unexpected error occurred while processing your file")
-            gui.log_warning("Please submit an issue report on https://github.com/cfelicio/p2pp/issues")
-            gui.create_emptyline()
-            gui.create_logitem("<b>Error:</b> {}".format(e))
-            tb = traceback.format_tb(e.__traceback__)
-            gui.create_emptyline()
-            gui.create_logitem("<b>Traceback Info:</b>")
-            for line in tb:
-                gui.create_logitem("{}".format(line))
-
+            gui.logexception(e)
             gui.progress_string(0)
             gui.close_button_enable()
             sys.exit(-1)
@@ -137,17 +127,7 @@ def main():
         try:
             mcf.p2pp_process_file(filename, outputfile)
         except Exception as e:
-            gui.create_emptyline()
-            gui.log_warning("We're sorry but an unexpected error occurred while processing your file")
-            gui.log_warning("Please submit an issue report on https://github.com/cfelicio/p2pp/issues")
-            gui.create_emptyline()
-            gui.create_logitem("<b>Error:</b> {}".format(e))
-            tb = traceback.format_tb(e.__traceback__)
-            gui.create_emptyline()
-            gui.create_logitem("<b>Traceback Info:</b>")
-            for line in tb:
-                gui.create_logitem("{}".format(line))
-
+            gui.logexception(e)
             gui.progress_string(0)
             gui.close_button_enable()
             sys.exit(-1)
