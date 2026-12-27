@@ -21,6 +21,7 @@ from p2pp.sidewipe import create_side_wipe
 import p2pp.manualswap as swap
 import base64
 import binascii
+import contextlib
 import tempfile
 import version
 import zipfile
@@ -167,7 +168,10 @@ def gcode_process_toolchange(new_tool):
                 gcode.issue_code("G1 Z{:.3f}".format(keep_z))
 
             else:
-                gui.log_warning(gui_format.format(min_length, length, v.last_parsed_layer, v.current_tool + 1))
+                if len(v.splice_extruder_position) == 1:
+                    gui.log_warning(gui_format.format(min_length, length, v.current_tool + 1))
+                else:
+                    gui.log_warning(gui_format.format(min_length, length, v.last_parsed_layer, v.current_tool + 1))
                 if new_tool >= 0:
                     v.filament_short[new_tool] = max(v.filament_short[new_tool],
                                                      v.min_start_splice_length - v.splice_length[-1])
@@ -1038,6 +1042,7 @@ def p2pp_process_file(input_file, output_file):
         pathname = os.path.dirname(basename)
         maffile = basename
         mybasename = os.path.basename(basename)
+        p3_check_basename = mybasename
 
     # if any the retrieval of this information fails, the good old way is used
 
@@ -1046,6 +1051,7 @@ def p2pp_process_file(input_file, output_file):
         basename = os.path.basename(input_file)
         mybasename = basename
         pathname = os.path.dirname(input_file)
+        p3_check_basename = os.path.basename(output_file)
 
     # SLIC3R_PP_HOST holds the export target type ("File", "PrusaLink", "OctoPrint", ...),
     # never the output file name; it may also be missing entirely. The Palette 3
@@ -1095,7 +1101,7 @@ def p2pp_process_file(input_file, output_file):
     # Palette 3 output-name checks: only valid after config parsing, since that
     # is what sets v.palette3 (issue #77).
     if v.palette3:
-        for warning in v.p3_output_name_warnings(host, mybasename):
+        for warning in v.p3_output_name_warnings(host, p3_check_basename):
             gui.log_warning(warning)
 
     # Write the unprocessed file
@@ -1127,8 +1133,13 @@ def p2pp_process_file(input_file, output_file):
     ######################
 
     stage_parent = os.path.dirname(os.path.abspath(output_file))
+    stage_ctx = (
+        tempfile.TemporaryDirectory(prefix="p2pp_p3_", dir=stage_parent)
+        if v.palette3
+        else contextlib.nullcontext(None)
+    )
 
-    with tempfile.TemporaryDirectory(prefix="p2pp_p3_", dir=stage_parent) as stage_dir:
+    with stage_ctx as stage_dir:
         if v.palette3 and not v.accessory_mode:
             gcode_target = os.path.join(stage_dir, "print.gcode")
             gui.create_logitem("Generating MCFX file: " + output_file)

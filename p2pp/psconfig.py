@@ -324,10 +324,11 @@ def parse_config_parameters():
             parameter_start = gcode_line.find("=")
             if parameter_start != -1:
                 value = gcode_line[parameter_start + 1:].strip()
-                if value[-1] == "%":
-                    v.first_layer_height = float(value[:-1]) / 100.0 * v.layer_height
-                else:
-                    v.first_layer_height = float(value)
+                if value:
+                    if value[-1] == "%":
+                        v.first_layer_height = float(value[:-1]) / 100.0 * v.layer_height
+                    else:
+                        v.first_layer_height = float(value)
             continue
 
         if gcode_line.startswith("; support_material_synchronize_layers"):
@@ -371,9 +372,11 @@ def parse_config_parameters():
             continue
 
         # start_gcode -> prusaslicer, machine_start_gcode -> bambu/orcaslicer
-        if gcode_line.startswith("; start_gcode ") or gcode_line.startswith("; machine_start_gcode "): 
+        if gcode_line.startswith("; start_gcode ") or gcode_line.startswith("; machine_start_gcode "):
             parameter_start = gcode_line.find("=")
-            gcode_value = gcode_line[parameter_start + 2:].strip()
+            if parameter_start == -1:
+                continue
+            gcode_value = gcode_line[parameter_start + 1:].strip()
             lines = gcode_value.split("\\n")
             for line in lines:
                 m = v.regex_p2pp.match(line)
@@ -428,7 +431,7 @@ def parse_config_parameters():
             if parameter_start != -1:
                 filament_string = split_ps_list(gcode_line[parameter_start + 1:].strip(" "))
                 for i in range(len(filament_string)):
-                    if v.filament_type[i] != "":
+                    if i < len(v.filament_type) and v.filament_type[i] != "":
                         filament_string[i] = v.filament_type[i]
                 if filament_string:
                     v.filament_type = filament_string
@@ -448,11 +451,6 @@ def parse_config_parameters():
             parameter_start = gcode_line.find("=")
             if parameter_start != -1:
                 toolchange_retracts = gcode_line[parameter_start + 1:].strip(" ").split(",")
-            continue
-
-        if gcode_line.startswith("; gcode_flavor"):
-            if "reprap" in gcode_line:
-                v.isReprap_Mode = True
             continue
 
         if "use_firmware_retraction" in gcode_line:
@@ -485,8 +483,8 @@ def parse_config_parameters():
                     wiping_info.append(val)
 
             if wiping_info:
-                v.max_wipe = max(wiping_info)
-                v.bigbrain3d_matrix_blobs = v.max_wipe < 20
+                max_wipe = max(wiping_info)
+                v.bigbrain3d_matrix_blobs = max_wipe < 20
                 if v.bigbrain3d_matrix_blobs:
                     gui.create_emptyline()
                     gui.create_logitem("BigBrain3D BLOB transitions detected")

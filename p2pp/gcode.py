@@ -187,7 +187,8 @@ def issue_command(gcode_tupple, speed=0):
             if gcode_tupple[MOVEMENT] & 8:  # movement WITH extrusion
                 extrusion = gcode_tupple[E] * v.extrusion_multiplier
                 v.total_material_extruded += extrusion
-                v.material_extruded_per_color[v.current_tool] += extrusion
+                if 0 <= v.current_tool < len(v.material_extruded_per_color):
+                    v.material_extruded_per_color[v.current_tool] += extrusion
 
                 if v.absolute_extruder:
                     # debug absolute mode: gcode_tupple[COMMENT] += '"; AE = {}'.format(gcode_tupple[E])

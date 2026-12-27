@@ -165,7 +165,7 @@ def check_config_parameters(keyword, value):
 
     # Loading Offset - Required for the P+ configuration, take from existing print after callibration with Chroma
     if keyword == "P+LOADINGOFFSET":
-        v.palette_plus_loading_offset = int(float(value))
+        v.palette_plus_loading_offset = int(floatparameter(value))
         return
 
     # PPM  - Required for the P+ configuration, take from existing print after callibration with Chroma
@@ -472,7 +472,7 @@ def check_config_parameters(keyword, value):
         parm = abs(floatparameter(value))
         if parm > 0.001 and v.wipe_remove_sparse_layers:
             gui.log_warning("TOWER DELTA feature mode not compatible with sparse wipe tower in PS")
-            v.max_tower_delta = 0.0
+            v.max_tower_z_delta = 0.0
         else:
             if parm != float(0):
                 v.max_tower_z_delta = abs(floatparameter(value))

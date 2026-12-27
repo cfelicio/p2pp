@@ -64,8 +64,7 @@ def generate_bb3d_blob(length, count):
     issue_code("G1 X{:.3f} F10800  ; activate flicker".format(v.mechpurge_x_position - v.bigbrain3d_left * 20))
 
     for i in range(v.bigbrain3d_whacks):
-        issue_code(
-            "G4 S1               ; Mentally prep for second whack".format(v.mechpurge_x_position - v.bigbrain3d_left * 20))
+        issue_code("G4 S1               ; Mentally prep for second whack")
         issue_code("G1 X{:.3f} F3000   ; approach for second whach".format(v.mechpurge_x_position - v.bigbrain3d_left * 10))
         issue_code("G1 X{:.3f} F1000   ; final position for whack and......".format(
             v.mechpurge_x_position))  # takes 2.5 seconds
@@ -144,10 +143,10 @@ def create_sidewipe_bb3d(length):
     if v.current_position_z < v.mechpurge_minimalclearenceheight:
 
         if keep_xpos > v.bed_max_x or keep_xpos < v.bed_origin_x:
-            keep_xpos = (v.bed_max_x - v.bed_origin_x) / 2
+            keep_xpos = (v.bed_max_x + v.bed_origin_x) / 2
 
         if keep_ypos > v.bed_max_y or keep_ypos < v.bed_origin_y:
-            keep_ypos = (v.bed_max_y - v.bed_origin_y) / 2
+            keep_ypos = (v.bed_max_y + v.bed_origin_y) / 2
 
         issue_code("\nG1 X{:.3f} Y{:.3f} F8640".format(keep_xpos, keep_ypos))
         issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))
@@ -287,10 +286,10 @@ def create_sidewipe_blobster(length):
     if v.current_position_z < v.mechpurge_minimalclearenceheight:
 
         if keep_xpos > v.bed_max_x or keep_xpos < v.bed_origin_x:
-            keep_xpos = (v.bed_max_x - v.bed_origin_x) / 2
+            keep_xpos = (v.bed_max_x + v.bed_origin_x) / 2
 
         if keep_ypos > v.bed_max_y or keep_ypos < v.bed_origin_y:
-            keep_ypos = (v.bed_max_y - v.bed_origin_y) / 2
+            keep_ypos = (v.bed_max_y + v.bed_origin_y) / 2
 
         issue_code("\nG1 X{:.3f} Y{:.3f} F8640".format(keep_xpos, keep_ypos))
         issue_code("\nG1 Z{:.4f} F8640    ; P2PP - ZHOP - return to oroginal height".format(v.current_position_z))

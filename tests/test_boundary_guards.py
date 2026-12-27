@@ -90,8 +90,69 @@ def test_non_tool_t_commands_pass_through_untouched():
     v.reset_run_state()
 
 
+def test_aud041_edge_cases():
+    """Regression coverage for AUD-041 processing, parser, and sidewipe fixes."""
+    import p2pp.gcode as gcode
+    import p2pp.p2ppparams as params
+    import p2pp.psconfig as psconfig
+    import p2pp.sidewipe as sidewipe
+
+    # 1. SHORT FIRST SPLICE prints Input (tool+1), not last_parsed_layer
+    v.reset_run_state()
+    v.current_tool = 0
+    v.last_parsed_layer = 7
+    v.total_material_extruded = 20.0
+    v.min_start_splice_length = 100
+    with mock.patch.object(p2pp.headless, "log_warning") as mock_warn:
+        mcf.gcode_process_toolchange(1)
+    assert any("Input 1" in call.args[0] for call in mock_warn.call_args_list), mock_warn.call_args_list
+
+    # 2. Pre-T0 prime extrusion does not corrupt slot -1 (Input 8)
+    v.reset_run_state()
+    assert v.current_tool == -1
+    gcode.issue_code("G1 X60 E9.0 F1200")
+    assert v.material_extruded_per_color == [0, 0, 0, 0, 0, 0, 0, 0]
+    assert v.total_material_extruded == 9.0
+
+    # 3. start_gcode without space after '=', empty first_layer_height, no undeclared v attrs
+    v.reset_run_state()
+    v.input_gcode = [
+        "; gcode_flavor = reprap",
+        "; first_layer_height = ",
+        r"; start_gcode =;P2PP SPLICEOFFSET=42",
+        "; wiping_volumes_matrix = 0,10,10,0",
+    ]
+    psconfig.parse_config_parameters()
+    assert v.splice_offset == 42.0
+    assert not hasattr(v, "isReprap_Mode")
+    assert not hasattr(v, "max_wipe")
+    assert v.bigbrain3d_matrix_blobs is True
+
+    # 4. Malformed P+LOADINGOFFSET does not raise; PURGETOWERDELTA clears max_tower_z_delta
+    v.reset_run_state()
+    params.check_config_parameters("P+LOADINGOFFSET", "bad")
+    assert v.palette_plus_loading_offset == 0
+    v.max_tower_z_delta = 2.0
+    v.wipe_remove_sparse_layers = True
+    params.check_config_parameters("PURGETOWERDELTA", "3.0")
+    assert v.max_tower_z_delta == 0.0
+
+    # 5. Sidewipe center return on center-origin bed [-100..100] lands at (0, 0), not (+100, +100)
+    v.reset_run_state()
+    v.bed_origin_x, v.bed_max_x = -100.0, 100.0
+    v.bed_origin_y, v.bed_max_y = -100.0, 100.0
+    v.current_position_x, v.current_position_y = 250.0, 250.0
+    v.current_position_z = 5.0
+    v.mechpurge_minimalclearenceheight = 20.0
+    v.current_tool = 0
+    sidewipe.create_sidewipe_bb3d(40.0)
+    assert any("X0.000 Y0.000" in line for line in v.processed_gcode), v.processed_gcode[-10:]
+    v.reset_run_state()
+
+
 if __name__ == "__main__":
     test_empty_input_and_firmwarepurge_and_tower_delta_without_layers()
     test_prusaconfig_write_and_read_closes_handles()
     test_non_tool_t_commands_pass_through_untouched()
+    test_aud041_edge_cases()
     print("PASS: boundary guard and file-handle tests")

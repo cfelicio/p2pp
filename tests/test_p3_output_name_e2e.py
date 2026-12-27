@@ -74,7 +74,27 @@ def test_p3_output_name_no_warning_for_valid_name():
     assert not any("not supported" in w for w in warnings), f"Unexpected host warning: {warnings}"
 
 
+def test_cli_output_mcfx_without_env_emits_no_extension_warning():
+    """When SLIC3R_PP_OUTPUT_NAME is unset, .mcfx check inspects output_file (AUD-041)."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        in_path = os.path.join(tmpdir, "input.gcode")
+        out_path = os.path.join(tmpdir, "out.mcfx")
+        with open(in_path, "w", encoding="utf-8") as fh:
+            fh.write(MINIMAL_P3_GCODE)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SLIC3R_PP_OUTPUT_NAME", None)
+            os.environ.pop("SLIC3R_PP_HOST", None)
+            with mock.patch.object(p2pp.headless, "log_warning") as mock_warn:
+                try:
+                    mcf.p2pp_process_file(in_path, out_path)
+                    warnings = [call.args[0] for call in mock_warn.call_args_list]
+                finally:
+                    v.reset_run_state()
+    assert not any(".mcfx" in w for w in warnings), f"Unexpected .mcfx warning: {warnings}"
+
+
 if __name__ == "__main__":
     test_p3_output_name_warnings_reach_gui_log_warning()
     test_p3_output_name_no_warning_for_valid_name()
+    test_cli_output_mcfx_without_env_emits_no_extension_warning()
     print("PASS: e2e P3 output-name warnings reach gui.log_warning")
