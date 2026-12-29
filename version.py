@@ -191,13 +191,14 @@ releaseinfo = {
     "10.2.5": "Bundle Microsoft VC++ runtime for self-contained Qt GUI builds",
     "10.2.6": "Copy VC++ runtime DLLs into the cx_Freeze bundle before packaging",
     "10.2.7": "PrusaSlicer 2.9.8 compatibility, security/packaging modernization, and updated profiles",
+    "10.3.0": "Klipper T* safety, order-independent MATERIAL_* parsing, deterministic filament ordering, OrcaSlicer profile & edge-case fixes, strict CI typing/lint, and controller refactor",
     '--- RELEASE INFORMATION': 'END'
 }
 
 # general version info
 MajorVersion = 10
-MinorVersion = 2
-Build = 7
+MinorVersion = 3
+Build = 0
 
 Version = "{}.{:02}.{:02}".format(MajorVersion, MinorVersion, Build)
 
